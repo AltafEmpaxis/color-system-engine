@@ -1,0 +1,36 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "types": [
+      "node",
+      "vitest/globals"
+    ],
+    "paths": {
+      "@cse/core": [
+        "./packages/core/src/index.ts"
+      ],
+      "@cse/solver": [
+        "./packages/solver/src/index.ts"
+      ],
+      "@cse/validator": [
+        "./packages/validator/src/index.ts"
+      ],
+      "@cse/adapters": [
+        "./packages/adapters/src/index.ts"
+      ],
+      "@cse/cli": [
+        "./packages/cli/src/index.ts"
+      ]
+    },
+    "module": "ESNext",
+    "moduleResolution": "bundler"
+  },
+  "include": [
+    "packages/*/src",
+    "apps/*/src",
+    "tests",
+    "vitest.config.ts"
+  ]
+}

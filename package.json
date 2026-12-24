@@ -1,0 +1,31 @@
+{
+  "name": "color-system-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Seed(s) + constraints -> solved color system -> verified token graph -> adapters. Working title.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build:packages && npm run build -w @cse/studio",
+    "build:packages": "npm run build -w @cse/core && npm run build -w @cse/solver && npm run build -w @cse/validator && npm run build -w @cse/adapters && npm run build -w @cse/cli",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "npm run typecheck && node scripts/lint-gate.mjs",
+    "studio": "npm run dev -w @cse/studio",
+    "cli": "node packages/cli/dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
