@@ -54,7 +54,7 @@ const file = (id: string, name: string) => {
 describe('adapter registry', () => {
   it('registers every adapter in contract order with honesty labels', () => {
     expect(adapters.map((a) => a.id)).toEqual([
-      'css', 'tailwind', 'mui', 'dtcg', 'json', 'material',
+      'css', 'tailwind', 'mui', 'dtcg', 'json', 'dataviz', 'material',
       'fluent', 'primer', 'atlassian', 'apple', 'compose', 'figma',
     ]);
     for (const a of adapters) {

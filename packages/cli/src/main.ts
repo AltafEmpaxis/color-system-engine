@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // cse — Color System Engine CLI (working title).
 //   cse build --seed <color> [--config file.json] --out <dir> [--adapter id,id]
-//   cse check --seed <color> [--config file.json] [--json]
-// Exit codes: 0 gates pass (warnings allowed), 1 gate fail, 2 usage/IO error.
+//             [--force] [--fail-on-warn]
+//   cse check --seed <color> [--config file.json] [--json] [--fail-on-warn]
+// Exit codes: 0 gates pass (warnings allowed unless --fail-on-warn),
+// 1 gate fail, 2 usage/IO error. build writes nothing when gates fail
+// unless --force is given (exit code still reports the failure).
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,10 +26,11 @@ interface Validation {
   diagnostics: Array<Record<string, unknown>>;
 }
 const USAGE = `Usage:
-  cse build --seed <color> [--config file.json] --out <dir> [--adapter id,id]
-  cse check --seed <color> [--config file.json] [--json]
+  cse build --seed <color> [--config file.json] --out <dir> [--adapter id,id] [--force] [--fail-on-warn]
+  cse check --seed <color> [--config file.json] [--json] [--fail-on-warn]
 Adapters: ${adapters.map((a) => a.id).join(', ')}
-Exit codes: 0 pass/warn, 1 gate fail, 2 usage/IO error`;
+Exit codes: 0 pass (warn allowed unless --fail-on-warn), 1 gate fail, 2 usage/IO error
+build writes nothing on gate fail unless --force (exit code still 1).`;
 
 class UsageError extends Error {}
 
@@ -39,7 +43,7 @@ function parseArgs(argv: string[]): { command: string; opts: Map<string, string 
     throw new UsageError(`Unknown command "${command}".\n${USAGE}`);
   }
   const valueFlags = new Set(['--seed', '--config', '--out', '--adapter']);
-  const boolFlags = new Set(['--json']);
+  const boolFlags = new Set(['--json', '--force', '--fail-on-warn']);
   const opts = new Map<string, string | true>();
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i] ?? '';
@@ -127,8 +131,12 @@ export async function run(
       if (typeof outOpt !== 'string') throw new UsageError(`build needs --out <dir>.\n${USAGE}`);
       outDir = outOpt;
       const requested = typeof opts.get('--adapter') === 'string'
-        ? String(opts.get('--adapter')).split(',').map((s) => s.trim()).filter(Boolean)
+        ? [...new Set(String(opts.get('--adapter')).split(',').map((s) => s.trim()).filter(Boolean))]
         : adapters.map((a) => a.id);
+      if (requested.length === 0) {
+        throw new UsageError(
+          `--adapter needs at least one adapter id. Valid: ${adapters.map((a) => a.id).join(', ')}\n${USAGE}`);
+      }
       selected = requested.map((id) => {
         const adapter = adapters.find((a) => a.id === id);
         if (!adapter) {
@@ -138,10 +146,17 @@ export async function run(
       });
     }
     const { system, result } = buildAndValidate(config);
+    const gateFailed = result.gates.fail > 0
+      || (Boolean(opts.get('--fail-on-warn')) && result.gates.warn > 0);
     if (command === 'check') {
       if (opts.get('--json')) out(JSON.stringify(result, null, 2));
       else printReport(result, out);
-      return result.gates.fail > 0 ? 1 : 0;
+      return gateFailed ? 1 : 0;
+    }
+    if (gateFailed && !opts.get('--force')) {
+      printReport(result, out);
+      out('Nothing written: gates failed. Fix the system or pass --force to write anyway.');
+      return 1;
     }
     let written = 0;
     for (const adapter of selected) {
@@ -155,7 +170,7 @@ export async function run(
     }
     out(`Built ${written} file(s) from ${selected.length} adapter(s) into ${outDir}`);
     printReport(result, out);
-    return result.gates.fail > 0 ? 1 : 0;
+    return gateFailed ? 1 : 0;
   } catch (e) {
     if (e instanceof UsageError) {
       // Bare help request prints usage and exits 0 only when explicitly asked.

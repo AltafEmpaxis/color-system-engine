@@ -111,14 +111,18 @@ validateSystem(system, opts?): {
 ```
 
 Contracts are generated from step roles, not a cross-product: step 11
-on steps 1–2 (4.5), step 12 on steps 1–5 (4.5), step 8 border on steps
-1–2 (3.0 non-text), on-solid on steps 9–10 (4.5), neutral 11/12 on
-every family step 3 (4.5), per family per mode. Disabled (neutral 8 on
-neutral 3) is a legibility contract: below 3.0 is a warning, never a
-failure (WCAG inactive-component exemption). Also reported: CVD
-confusion between semantic solids, gamut-badge honesty, collisions,
-pin/lock invariance. `opts` can override contracts/modes/CVD threshold.
-The contrast guarantee covers declared pairs only.
+on steps 1–2, step 12 on steps 1–5, step 8 border on steps 1–2
+(non-text), on-solid on steps 9–10, neutral 11/12 on every family
+step 3, per family. Normal modes are WCAG AA (text/on-solid 4.5,
+non-text 3.0); high-contrast modes are AAA-grade (text 7.0, non-text
+and large-text on-solid 4.5). Disabled (neutral 8 on neutral 3) is a
+legibility contract: below threshold is a warning, never a failure
+(WCAG inactive-component exemption). Also reported: CVD confusion
+between semantic solids, gamut-badge honesty, collisions, pin/lock
+invariance. Fix patches are verified by rebuild (`verifyFixes` opt,
+default on); a patch that increases gate failures is withdrawn.
+`opts` can override contracts/modes/CVD threshold. The contrast
+guarantee covers declared pairs only.
 
 ## @cse/adapters — exporters + diff
 
@@ -128,8 +132,8 @@ Depends on core + solver.
 interface ExportFile { filename: string; content: string; mime: string }
 interface Adapter { id: string; label: string; honesty: string;
                     export(system): ExportFile[] }
-adapters: Adapter[]  // css, tailwind, mui, dtcg, json, material, fluent,
-                     // primer, atlassian, apple, compose, figma
+adapters: Adapter[]  // css, tailwind, mui, dtcg, json, dataviz, material,
+                     // fluent, primer, atlassian, apple, compose, figma
 // each also exported by name: cssAdapter, muiAdapter, ...
 diffSystems(a, b): { changed: TokenChange[]; summary: string }
 FAMILIES, MODES
@@ -151,13 +155,16 @@ Depends on all packages. Bin: `cse` (`dist/main.js`); programmatic
 `run(argv, io?)` returns the exit code.
 
 ```bash
-cse check --seed <color> [--config file.json] [--json]
-cse build --seed <color> [--config file.json] --out <dir> [--adapter id,id]
+cse check --seed <color> [--config file.json] [--json] [--fail-on-warn]
+cse build --seed <color> [--config file.json] --out <dir> [--adapter id,id] [--force] [--fail-on-warn]
 ```
 
-Exit codes: **0** gates pass (warnings allowed, printed), **1** gate
-fail, **2** usage/IO error (bad seed, unreadable/invalid config,
-unknown adapter/flag). `--seed` overrides `seed` in the config file.
+Exit codes: **0** gates pass (warnings allowed unless
+`--fail-on-warn`), **1** gate fail, **2** usage/IO error (bad seed,
+unreadable/invalid config incl. unknown keys, unknown/empty adapter,
+unknown flag). Duplicate adapter ids are deduped. `build` writes
+nothing on gate fail unless `--force` (exit code still 1). `--seed`
+overrides `seed` in the config file.
 
 ## @cse/studio — web app
 

@@ -45,7 +45,12 @@ export function toRenderedRgb(color: Oklch | Rgb | string): Rgb {
  * the sRGB value 0.04045 is used here, per research-notes 2.)
  */
 export function relativeLuminance(color: Oklch | Rgb | string): number {
-  const { r, g, b } = toRenderedRgb(color);
+  // A translucent color has no luminance of its own: composite it over
+  // white (the assumed page) first, never silently treat it as opaque.
+  const rendered = toRenderedRgb(color);
+  const { r, g, b } = (rendered.alpha ?? 1) < 1
+    ? compositeOver(rendered, '#FFFFFF')
+    : rendered;
   return (
     0.2126 * gammaToLinearChannel(r) +
     0.7152 * gammaToLinearChannel(g) +
@@ -53,13 +58,27 @@ export function relativeLuminance(color: Oklch | Rgb | string): number {
   );
 }
 
-/** WCAG 2.2 contrast ratio, 1..21, exact (no rounding). Order-independent. */
+/**
+ * WCAG 2.2 contrast ratio, 1..21, exact (no rounding).
+ * Alpha is composited, never dropped: the first color is the foreground
+ * and is composited over the second (background); a translucent
+ * background is itself composited over white (the assumed page).
+ * For opaque colors the ratio is order-independent, as before.
+ */
 export function contrastRatio(
   a: Oklch | Rgb | string,
   b: Oklch | Rgb | string,
 ): number {
-  const la = relativeLuminance(a);
-  const lb = relativeLuminance(b);
+  const bgRendered = toRenderedRgb(b);
+  const bg = (bgRendered.alpha ?? 1) < 1
+    ? compositeOver(bgRendered, '#FFFFFF')
+    : bgRendered;
+  const fgRendered = toRenderedRgb(a);
+  const fg = (fgRendered.alpha ?? 1) < 1
+    ? compositeOver(fgRendered, bg)
+    : fgRendered;
+  const la = relativeLuminance(fg);
+  const lb = relativeLuminance(bg);
   const lighter = Math.max(la, lb);
   const darker = Math.min(la, lb);
   return (lighter + 0.05) / (darker + 0.05);

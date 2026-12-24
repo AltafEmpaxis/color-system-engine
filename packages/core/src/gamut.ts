@@ -65,6 +65,9 @@ function gamutMap<T extends { r: number; g: number; b: number; alpha?: number }>
   origin: Oklch,
   dest: Destination<T>,
 ): T {
+  if (![origin.l, origin.c, origin.h, origin.alpha ?? 1].every(Number.isFinite)) {
+    throw new Error(`Cannot gamut-map non-finite OKLCH color ${JSON.stringify(origin)}`);
+  }
   const alpha = origin.alpha === undefined ? undefined : clamp01(origin.alpha);
   const keep = <U extends { alpha?: number }>(obj: U): U =>
     alpha === undefined ? obj : { ...obj, alpha };
@@ -170,6 +173,12 @@ export function formatHex(color: Oklch | Rgb): string {
  * This is what makes ramps hue-aware: yellow's cusp is light, blue's is dark.
  */
 export function maxChroma(l: number, h: number, gamut: Gamut = 'srgb'): number {
+  if (!Number.isFinite(l) || !Number.isFinite(h)) {
+    throw new Error(`maxChroma needs finite lightness/hue, got l=${l} h=${h}`);
+  }
+  if (gamut !== 'srgb' && gamut !== 'display-p3') {
+    throw new Error(`Unknown gamut ${JSON.stringify(gamut)}; expected "srgb" or "display-p3"`);
+  }
   if (l <= 0 || l >= 1) return 0;
   const inside = (c: number): boolean =>
     gamut === 'display-p3' ? inDisplayP3({ l, c, h }) : inSrgb({ l, c, h });

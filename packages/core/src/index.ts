@@ -97,3 +97,10 @@ export { simulateCvd } from './cvd.js';
 export type { CvdType } from './cvd.js';
 
 export { hashSeed, mulberry32 } from './random.js';
+
+export { categoricalPalette } from './categorical.js';
+export type {
+  CategoricalColor,
+  CategoricalOptions,
+  CategoricalPalette,
+} from './categorical.js';

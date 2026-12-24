@@ -42,7 +42,7 @@ const NAV = [
 ] as const;
 
 /* Presentation-only adapter grouping (spec §7.2); behaviour untouched. */
-const NATIVE_ADAPTERS = new Set(['css', 'tailwind', 'mui', 'dtcg', 'json', 'compose']);
+const NATIVE_ADAPTERS = new Set(['css', 'tailwind', 'mui', 'dtcg', 'json', 'compose', 'dataviz']);
 const adapterGroup = (id: string): 'native' | 'mapping' =>
   NATIVE_ADAPTERS.has(id) ? 'native' : 'mapping';
 
@@ -157,8 +157,39 @@ function SliderRow(props: {
   );
 }
 
+/**
+ * Initial state: config from the share URL hash (`#cse1.…`, the reproduce
+ * code) when present and valid; initial mode from the OS color-scheme
+ * (and contrast) preference. A section/group hash (#understand-laws)
+ * still opens that group via Understand, then the config hash takes over
+ * the URL so the address bar always carries the shareable system.
+ */
+function readInitialState(): { config: SystemConfig; mode: ModeKey } {
+  let config = DEFAULT_CONFIG;
+  if (typeof window !== 'undefined' && engineStatus.solver) {
+    const hash = window.location.hash.slice(1);
+    if (hash.startsWith('cse1.')) {
+      try {
+        config = solver.decodeConfig(hash);
+      } catch {
+        config = DEFAULT_CONFIG;
+      }
+    }
+  }
+  let mode: ModeKey = 'light';
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const moreContrast = window.matchMedia('(prefers-contrast: more)').matches;
+    mode = dark
+      ? (moreContrast ? 'dark-high-contrast' : 'dark')
+      : (moreContrast ? 'light-high-contrast' : 'light');
+  }
+  return { config, mode };
+}
+
 export default function App() {
-  const [config, setConfigState] = useState<SystemConfig>(DEFAULT_CONFIG);
+  const [initialState] = useState(readInitialState);
+  const [config, setConfigState] = useState<SystemConfig>(initialState.config);
   const configRef = useRef(config);
   const setConfig = useCallback((next: SystemConfig) => {
     configRef.current = next;
@@ -168,9 +199,9 @@ export default function App() {
   const [future, setFuture] = useState<SystemConfig[]>([]);
   const pendingBase = useRef<SystemConfig | null>(null);
   const historyTimer = useRef<number | undefined>(undefined);
-  const [mode, setModeState] = useState<ModeKey>('light');
+  const [mode, setModeState] = useState<ModeKey>(initialState.mode);
   const [crossfade, setCrossfade] = useState(false);
-  const [seedText, setSeedText] = useState(DEFAULT_CONFIG.seed);
+  const [seedText, setSeedText] = useState(initialState.config.seed);
   const [seedError, setSeedError] = useState('');
   const [codeInput, setCodeInput] = useState('');
   const [createFeedback, setCreateFeedback] = useState('');
@@ -364,6 +395,43 @@ export default function App() {
     if (!engineStatus.solver) return '';
     try { return solver.encodeConfig(config); } catch { return ''; }
   }, [config]);
+
+  /* Share URL state: the config lives in the hash as its reproduce code,
+     replaced (never pushed) so slider edits do not spam history. */
+  useEffect(() => {
+    if (!reproduceCode) return;
+    const hash = `#${reproduceCode}`;
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, '', hash);
+    }
+  }, [reproduceCode]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hash = window.location.hash.slice(1);
+      if (!hash.startsWith('cse1.') || !engineStatus.solver) return;
+      try {
+        const decoded = solver.decodeConfig(hash);
+        if (solver.encodeConfig(decoded) === solver.encodeConfig(configRef.current)) return;
+        setSeedText(decoded.seed);
+        setSeedError('');
+        commit(decoded);
+      } catch {
+        /* invalid shared code: keep the current system, say nothing false */
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [commit]);
+
+  /* In-page navigation scrolls without touching the hash, which now
+     carries the shareable config. */
+  const scrollToSection = useCallback((id: string) => {
+    suppressHideUntil.current = Date.now() + 2500;
+    setHeaderHidden(false);
+    setActiveSection(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
 
   /* Preset mini-ramps from real buildSystem(preset) in current mode (§3.6). */
   const presetRamps = useMemo(() => MOOD_PRESETS.map((preset) => {
@@ -576,7 +644,8 @@ export default function App() {
       data-mode={DATA_MODE[mode]}
       style={{ ...systemVars(built.system, mode), colorScheme: isDark ? 'dark' : 'light' } as CSSProperties}
     >
-      <a className="skip-link" href="#create">Skip to Create</a>
+      <a className="skip-link" href="#create"
+        onClick={(e) => { e.preventDefault(); scrollToSection('create'); }}>Skip to Create</a>
       <header
         className={`studio-header${headerHidden && !isWideHeader ? ' header-hidden' : ''}`}
         onFocus={() => { headerLock.current = true; setHeaderHidden(false); }}
@@ -607,11 +676,7 @@ export default function App() {
             {NAV.map((item) => (
               <a key={item.id} href={`#${item.id}`}
                 aria-current={activeSection === item.id ? 'true' : undefined}
-                onClick={() => {
-                  suppressHideUntil.current = Date.now() + 2500;
-                  setHeaderHidden(false);
-                  setActiveSection(item.id);
-                }}>
+                onClick={(e) => { e.preventDefault(); scrollToSection(item.id); }}>
                 {item.label}
               </a>
             ))}
@@ -1191,10 +1256,18 @@ export default function App() {
                   onClick={() => { setExportFeedback(''); void copy(reproduceCode, 'reproduce code'); }}>
                   Copy code
                 </button>
+                <button type="button" className="btn btn-secondary" disabled={!reproduceCode}
+                  onClick={() => {
+                    setExportFeedback('');
+                    const url = `${window.location.origin}${window.location.pathname}#${reproduceCode}`;
+                    void copy(url, 'share URL');
+                  }}>
+                  Copy share URL
+                </button>
               </div>
               <p className="field-hint" id="reproduce-code-hint">
                 {reproduceCode
-                  ? 'Anyone can paste this into Apply a reproduce code to get this exact config back.'
+                  ? 'Anyone can paste this into Apply a reproduce code to get this exact config back. The address bar carries the same code as a share URL.'
                   : 'Your code appears here once @cse/solver encodeConfig is available. Copy enables when a code exists.'}
               </p>
             </div>
@@ -1365,11 +1438,11 @@ export default function App() {
           </div>
           <div className="footer-actions">
             <a className="btn btn-secondary" href="#export"
-              onClick={() => { suppressHideUntil.current = Date.now() + 2500; setHeaderHidden(false); }}>
+              onClick={(e) => { e.preventDefault(); scrollToSection('export'); }}>
               Share this system ↑
             </a>
             <a className="btn btn-ghost" href="#create"
-              onClick={() => { suppressHideUntil.current = Date.now() + 2500; setHeaderHidden(false); }}>
+              onClick={(e) => { e.preventDefault(); scrollToSection('create'); }}>
               Back to top
             </a>
           </div>

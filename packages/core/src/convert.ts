@@ -205,6 +205,7 @@ export function hexToRgb(hex: string): Rgb {
 }
 
 function byte(v: number): string {
+  if (!Number.isFinite(v)) throw new Error(`Cannot format non-finite channel ${v} as hex`);
   return Math.round(clamp01(v) * 255)
     .toString(16)
     .toUpperCase()
@@ -440,31 +441,112 @@ export function displayP3ToRgbRaw(c: DisplayP3): Rgb {
 /* Parsing / formatting.                                               */
 /* ------------------------------------------------------------------ */
 
-function parseAlpha(token: string | undefined): number | undefined {
-  if (token === undefined) return undefined;
-  const t = token.trim();
-  if (t === 'none') return undefined;
-  const v = t.endsWith('%') ? parseFloat(t) / 100 : parseFloat(t);
-  return Number.isFinite(v) ? clamp01(v) : undefined;
+const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/;
+const PERCENT_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?%$/;
+
+/** Strict CSS <number> token; null when the token is not exactly a number. */
+function parseNumberToken(token: string): number | null {
+  return NUMBER_RE.test(token) ? Number(token) : null;
 }
 
-function parseHue(token: string): number | null {
-  const t = token.trim().toLowerCase();
-  if (t === 'none') return 0;
-  const v = parseFloat(t);
-  if (!Number.isFinite(v)) return null;
-  if (t.endsWith('rad')) return normalizeHue((v * 180) / Math.PI);
-  if (t.endsWith('grad')) return normalizeHue(v * 0.9);
-  if (t.endsWith('turn')) return normalizeHue(v * 360);
-  return normalizeHue(v); // bare number or deg
+/** Strict CSS <percentage> token, returned as a fraction (50% -> 0.5). */
+function parsePercentToken(token: string): number | null {
+  return PERCENT_RE.test(token) ? Number(token.slice(0, -1)) / 100 : null;
 }
 
 /**
- * Parse a CSS color string to OKLCH. Supports hex (#rgb, #rrggbb,
- * #rrggbbaa, also #rgba), oklch() and rgb()/rgba() in space or comma
- * syntax, percentages, hue units and alpha. Returns null when invalid.
+ * Component token: number, percentage (scaled by `percentScale`, the CSS
+ * reference value for 100%), or `none` (missing component -> 0).
+ * Returns null for anything else — junk is never partially parsed.
+ */
+function parseComponent(token: string, percentScale: number): number | null {
+  if (token === 'none') return 0;
+  const pct = parsePercentToken(token);
+  if (pct !== null) return pct * percentScale;
+  return parseNumberToken(token);
+}
+
+function parseAlpha(token: string | undefined): number | undefined | null {
+  if (token === undefined || token === 'none') return undefined;
+  const v = parseComponent(token, 1);
+  return v === null ? null : clamp01(v);
+}
+
+function parseHue(token: string): number | null {
+  if (token === 'none') return 0;
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/.exec(token);
+  if (!match) return null;
+  const v = Number(match[1]);
+  switch (match[2]) {
+    case 'rad': return normalizeHue((v * 180) / Math.PI);
+    case 'grad': return normalizeHue(v * 0.9);
+    case 'turn': return normalizeHue(v * 360);
+    default: return normalizeHue(v);
+  }
+}
+
+interface FunctionParts {
+  components: string[];
+  alpha: number | undefined;
+}
+
+/**
+ * Split a functional color body into components + alpha, strictly:
+ * modern space syntax with optional `/ alpha`, or legacy comma syntax
+ * (alpha as 4th comma component when `legacyAlpha`). Mixing separators,
+ * empty components, or a second slash are invalid.
+ */
+function splitFunction(body: string, legacyAlpha: boolean): FunctionParts | null {
+  const slashParts = body.split('/');
+  if (slashParts.length > 2) return null;
+  const main = (slashParts[0] ?? '').trim();
+  const alphaToken = slashParts.length === 2 ? (slashParts[1] ?? '').trim() : undefined;
+  if (alphaToken !== undefined && (alphaToken === '' || /\s/.test(alphaToken))) return null;
+  if (main === '') return null;
+
+  let components: string[];
+  let alpha: number | undefined | null = parseAlpha(alphaToken);
+  if (main.includes(',')) {
+    if (alphaToken !== undefined) return null; // legacy commas never take / alpha
+    components = main.split(',').map((p) => p.trim());
+    if (components.some((p) => p === '' || /\s/.test(p))) return null;
+    if (legacyAlpha && components.length === 4) {
+      alpha = parseAlpha(components.pop());
+    }
+  } else {
+    components = main.split(/\s+/);
+  }
+  if (alpha === null) return null;
+  return { components, alpha };
+}
+
+/** HSL (sRGB) -> gamma sRGB. h degrees, s/l fractions (clamped 0..1). */
+function hslToRgb(h: number, s: number, l: number): Rgb {
+  const sat = clamp01(s);
+  const light = clamp01(l);
+  const chroma = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = chroma * (1 - Math.abs(((normalizeHue(h) / 60) % 2) - 1));
+  const m = light - chroma / 2;
+  const seg = Math.floor(normalizeHue(h) / 60) % 6;
+  const rgb = [
+    [chroma, x, 0], [x, chroma, 0], [0, chroma, x],
+    [0, x, chroma], [x, 0, chroma], [chroma, 0, x],
+  ][seg] ?? [0, 0, 0];
+  return { r: (rgb[0] ?? 0) + m, g: (rgb[1] ?? 0) + m, b: (rgb[2] ?? 0) + m };
+}
+
+/**
+ * Parse a CSS color string to OKLCH, strictly. Supports hex (#rgb, #rgba,
+ * #rrggbb, #rrggbbaa), oklch(), oklab(), rgb()/rgba(), hsl()/hsla(),
+ * lab(), lch() (CIE, D50) and color(display-p3 …) / color(srgb …), in
+ * space or legacy comma syntax where CSS allows it, with percentages,
+ * hue units, `none` components and alpha. Component values are clamped
+ * to their CSS reference ranges (e.g. oklch lightness 0..1, chroma >= 0,
+ * rgb channels 0..255, alpha 0..1). Returns null for anything invalid —
+ * partial numbers, mixed separators and trailing junk included.
  */
 export function parseColor(input: string): Oklch | null {
+  if (typeof input !== 'string') return null;
   const s = input.trim().toLowerCase();
   if (s.startsWith('#')) {
     try {
@@ -473,40 +555,86 @@ export function parseColor(input: string): Oklch | null {
       return null;
     }
   }
-  const fn = /^([a-z]+)\((.*)\)$/.exec(s);
+  const fn = /^([a-z][a-z-]*)\((.*)\)$/.exec(s);
   if (!fn) return null;
   const name = fn[1]!;
-  const body = fn[2]!;
-  const [main, alphaPart] = body.split('/').map((p) => p.trim());
-  const parts = (main ?? '').split(/[\s,]+/).filter(Boolean);
+  const body = (fn[2] ?? '').trim();
+  if (body.includes('(') || body.includes(')')) return null;
 
-  if (name === 'oklch') {
-    if (parts.length !== 3) return null;
-    const lTok = parts[0]!;
-    const cTok = parts[1]!;
-    const l = lTok === 'none' ? 0 : lTok.endsWith('%') ? parseFloat(lTok) / 100 : parseFloat(lTok);
-    // CSS: 100% chroma maps to 0.4.
-    const c = cTok === 'none' ? 0 : cTok.endsWith('%') ? (parseFloat(cTok) / 100) * 0.4 : parseFloat(cTok);
-    const h = parseHue(parts[2]!);
-    if (!Number.isFinite(l) || !Number.isFinite(c) || h === null) return null;
-    const alpha = parseAlpha(alphaPart);
-    return withAlpha({ l, c: Math.max(0, c), h }, alpha);
+  if (name === 'color') {
+    // color(<predefined-space> r g b [/ alpha]) — space syntax only.
+    const parts = splitFunction(body, false);
+    if (!parts || parts.components.length !== 4) return null;
+    const space = parts.components[0];
+    if (space !== 'display-p3' && space !== 'srgb') return null;
+    const channels = parts.components.slice(1).map((t) => parseComponent(t, 1));
+    if (channels.some((v) => v === null)) return null;
+    const [r, g, b] = channels.map((v) => clamp01(v as number));
+    const color = space === 'display-p3'
+      ? displayP3ToOklch({ r: r!, g: g!, b: b! })
+      : rgbToOklch({ r: r!, g: g!, b: b! });
+    return withAlpha(color, parts.alpha);
   }
 
-  if (name === 'rgb' || name === 'rgba') {
-    // Comma syntax carries alpha as the 4th component.
-    let alpha = parseAlpha(alphaPart);
-    if (parts.length === 4 && alpha === undefined) alpha = parseAlpha(parts.pop());
-    if (parts.length !== 3) return null;
-    const chan = (tok: string): number =>
-      tok === 'none' ? 0 : tok.endsWith('%') ? parseFloat(tok) / 100 : parseFloat(tok) / 255;
-    const rgb: Rgb = { r: chan(parts[0]!), g: chan(parts[1]!), b: chan(parts[2]!) };
-    if (![rgb.r, rgb.g, rgb.b].every(Number.isFinite)) return null;
-    if (alpha !== undefined) rgb.alpha = alpha;
-    return rgbToOklch(rgb);
-  }
+  const legacy = name === 'rgb' || name === 'rgba' || name === 'hsl' || name === 'hsla';
+  const parts = splitFunction(body, legacy);
+  if (!parts || parts.components.length !== 3) return null;
+  const [t0, t1, t2] = parts.components as [string, string, string];
+  const { alpha } = parts;
 
-  return null;
+  switch (name) {
+    case 'oklch': {
+      const l = parseComponent(t0, 1);
+      const c = parseComponent(t1, 0.4); // CSS: 100% chroma maps to 0.4
+      const h = parseHue(t2);
+      if (l === null || c === null || h === null) return null;
+      return withAlpha({ l: clamp01(l), c: Math.max(0, c), h }, alpha);
+    }
+    case 'oklab': {
+      const l = parseComponent(t0, 1);
+      const a = parseComponent(t1, 0.4);
+      const b = parseComponent(t2, 0.4);
+      if (l === null || a === null || b === null) return null;
+      return withAlpha(oklabToOklch({ l: clamp01(l), a, b }), alpha);
+    }
+    case 'rgb':
+    case 'rgba': {
+      const chan = (tok: string): number | null => {
+        const v = parseComponent(tok, 255);
+        return v === null ? null : clamp01(v / 255);
+      };
+      const r = chan(t0); const g = chan(t1); const b = chan(t2);
+      if (r === null || g === null || b === null) return null;
+      return withAlpha(rgbToOklch({ r, g, b }), alpha);
+    }
+    case 'hsl':
+    case 'hsla': {
+      const h = parseHue(t0);
+      // CSS requires percentages for saturation/lightness.
+      const sat = t1 === 'none' ? 0 : parsePercentToken(t1);
+      const light = t2 === 'none' ? 0 : parsePercentToken(t2);
+      if (h === null || sat === null || light === null) return null;
+      return withAlpha(rgbToOklch(hslToRgb(h, sat, light)), alpha);
+    }
+    case 'lab': {
+      const l = parseComponent(t0, 100);
+      const a = parseComponent(t1, 125); // CSS: 100% maps to 125
+      const b = parseComponent(t2, 125);
+      if (l === null || a === null || b === null) return null;
+      return withAlpha(
+        labToOklch({ l: Math.min(100, Math.max(0, l)), a, b }), alpha);
+    }
+    case 'lch': {
+      const l = parseComponent(t0, 100);
+      const c = parseComponent(t1, 150); // CSS: 100% maps to 150
+      const h = parseHue(t2);
+      if (l === null || c === null || h === null) return null;
+      return withAlpha(
+        lchToOklch({ l: Math.min(100, Math.max(0, l)), c: Math.max(0, c), h }), alpha);
+    }
+    default:
+      return null;
+  }
 }
 
 function trimNum(v: number, digits: number): string {
@@ -516,6 +644,9 @@ function trimNum(v: number, digits: number): string {
 
 /** Format as CSS oklch(). Achromatic hue prints as 0 (numeric, parseable). */
 export function formatOklch(c: Oklch, digits = 4): string {
+  if (![c.l, c.c, c.h, c.alpha ?? 1].every(Number.isFinite)) {
+    throw new Error(`Cannot format non-finite OKLCH color ${JSON.stringify(c)}`);
+  }
   const base = `oklch(${trimNum(c.l, digits)} ${trimNum(Math.max(0, c.c), digits)} ${trimNum(normalizeHue(c.h), digits)})`;
   return c.alpha !== undefined && c.alpha < 1
     ? base.replace(/\)$/, ` / ${trimNum(clamp01(c.alpha), digits)})`)

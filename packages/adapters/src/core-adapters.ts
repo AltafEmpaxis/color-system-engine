@@ -1,6 +1,6 @@
 import type { Adapter, ColorSystem, FamilyName, ModeKey } from './types.js';
 import { FAMILIES, MODES } from './types.js';
-import { hex, jsonFile, luminance, oklchCss, onHex, round, semantic, step, textFile } from './shared.js';
+import { categorical, hex, jsonFile, luminance, oklchCss, oklchValueCss, onHex, round, semantic, step, textFile } from './shared.js';
 
 const MODE_SELECTOR: Record<ModeKey, string> = {
   light: ':root',
@@ -9,6 +9,8 @@ const MODE_SELECTOR: Record<ModeKey, string> = {
   'dark-high-contrast': ':root[data-theme="dark-high-contrast"]',
 };
 
+const SEMANTIC_FAMILIES: FamilyName[] = ['success', 'warning', 'danger', 'info'];
+
 function cssVars(s: ColorSystem, mode: ModeKey, prefix: string): string[] {
   const lines: string[] = [];
   for (const f of FAMILIES) {
@@ -16,34 +18,133 @@ function cssVars(s: ColorSystem, mode: ModeKey, prefix: string): string[] {
       lines.push(`  ${prefix}${f}-${n}: ${oklchCss(step(s, mode, f, n))};`);
     }
     lines.push(`  ${prefix}${f}-on-solid: ${onHex(s, mode, f)};`);
+    // Bare family var = solid step. Emitted in EVERY mode block so a
+    // dark remap never leaves the light solid behind (Tailwind included).
+    lines.push(`  ${prefix}${f}: ${oklchCss(step(s, mode, f, 9))};`);
+  }
+  // Semantic aliases: meaning-first names over the reserved families.
+  for (const f of SEMANTIC_FAMILIES) {
+    lines.push(`  ${prefix}${f}-hover: ${oklchCss(step(s, mode, f, 10))};`);
+    lines.push(`  ${prefix}${f}-subtle: ${oklchCss(step(s, mode, f, 3))};`);
+    lines.push(`  ${prefix}${f}-text: ${oklchCss(step(s, mode, f, 11))};`);
+    lines.push(`  ${prefix}${f}-border: ${oklchCss(step(s, mode, f, 8))};`);
+    lines.push(`  ${prefix}on-${f}: ${onHex(s, mode, f)};`);
   }
   for (const [name, value] of Object.entries(semantic(s, mode))) {
     const kebab = name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
     lines.push(`  ${prefix}${kebab}: ${value};`);
   }
+  // Data-viz categorical series, CVD-separation checked by the solver.
+  for (const color of categorical(s, mode).colors) {
+    lines.push(`  ${prefix}chart-${color.index}: ${oklchValueCss(color.oklch)};`);
+  }
   return lines;
 }
 
+/**
+ * Forced-colors (Windows High Contrast) mapping: semantic roles resolve
+ * to system colors so the OS palette wins. Meaning families collapse to
+ * CanvasText on purpose — in forced-colors mode, success/danger must be
+ * carried by icon + label, never by hue alone.
+ */
+const FORCED_COLORS_BLOCK = [
+  '@media (forced-colors: active) {',
+  '  :root {',
+  '    --color-background: Canvas;',
+  '    --color-surface: Canvas;',
+  '    --color-surface-subtle: Canvas;',
+  '    --color-surface-hover: Canvas;',
+  '    --color-surface-active: Highlight;',
+  '    --color-text: CanvasText;',
+  '    --color-text-muted: GrayText;',
+  '    --color-text-disabled: GrayText;',
+  '    --color-border-subtle: CanvasText;',
+  '    --color-border: ButtonBorder;',
+  '    --color-border-strong: CanvasText;',
+  '    --color-brand: ButtonFace;',
+  '    --color-brand-hover: ButtonFace;',
+  '    --color-on-brand: ButtonText;',
+  '    --color-brand-text: LinkText;',
+  '    --color-brand-border: Highlight;',
+  '    --color-success: CanvasText;',
+  '    --color-warning: CanvasText;',
+  '    --color-danger: CanvasText;',
+  '    --color-info: CanvasText;',
+  '    --color-success-text: CanvasText;',
+  '    --color-warning-text: CanvasText;',
+  '    --color-danger-text: CanvasText;',
+  '    --color-info-text: CanvasText;',
+  '    --color-chart-1: CanvasText;',
+  '    --color-chart-2: Highlight;',
+  '    --color-chart-3: GrayText;',
+  '    --color-chart-4: LinkText;',
+  '    --color-chart-5: ButtonText;',
+  '    --color-chart-6: HighlightText;',
+  '    --color-chart-7: CanvasText;',
+  '    --color-chart-8: GrayText;',
+  '  }',
+  '}',
+].join('\n');
+
 export const cssAdapter: Adapter = {
   id: 'css', label: 'CSS custom properties',
-  honesty: 'Native format: OKLCH custom properties per mode (light on :root, other modes via data-theme selectors).',
+  honesty: 'Native format: OKLCH custom properties per mode (light on :root, other modes via data-theme selectors), semantic aliases, chart series, and a forced-colors system-color mapping.',
   export: (s) => [textFile('tokens.css', [
     '/* Color System Engine — CSS custom properties (OKLCH). */',
     ...MODES.flatMap((m) => [`${MODE_SELECTOR[m]} {`, ...cssVars(s, m, '--color-'), '}']),
+    FORCED_COLORS_BLOCK,
   ].join('\n'), 'text/css')],
 };
 
 export const tailwindAdapter: Adapter = {
   id: 'tailwind', label: 'Tailwind CSS v4 @theme',
-  honesty: 'Native format: Tailwind v4 @theme --color-* tokens (light); dark/high-contrast remap the same variables under data-theme selectors.',
+  honesty: 'Native format: Tailwind v4 @theme --color-* tokens (light); dark/high-contrast remap the same variables, bare family vars included, under data-theme selectors.',
   export: (s) => [textFile('tailwind-theme.css', [
     '/* Color System Engine — Tailwind CSS v4 theme. Import after tailwindcss. */',
     '@theme {',
     ...cssVars(s, 'light', '--color-'),
-    ...FAMILIES.map((f) => `  --color-${f}: ${oklchCss(step(s, 'light', f, 9))};`),
     '}',
     ...MODES.slice(1).flatMap((m) => [`${MODE_SELECTOR[m]} {`, ...cssVars(s, m, '--color-'), '}']),
   ].join('\n'), 'text/css')],
+};
+
+export const datavizAdapter: Adapter = {
+  id: 'dataviz', label: 'Data-viz categorical palette',
+  honesty: 'Native format: CVD-separation-checked categorical chart series for light and dark backgrounds, with the measured minimum deltaEOK (authored and simulated) reported in the JSON. Separation is measured, not guaranteed for every count.',
+  export: (s) => {
+    const light = categorical(s, 'light');
+    const dark = categorical(s, 'dark');
+    const block = (selector: string, palette: typeof light): string[] => [
+      `${selector} {`,
+      ...palette.colors.map(
+        (c) => `  --color-chart-${c.index}: ${oklchValueCss(c.oklch)}; /* ${c.hex.toLowerCase()} */`),
+      '}',
+    ];
+    return [
+      textFile('dataviz.css', [
+        '/* Color System Engine — categorical chart palette (OKLCH). */',
+        ...block(':root', light),
+        ...block(':root[data-theme="dark"]', dark),
+      ].join('\n'), 'text/css'),
+      jsonFile('dataviz.json', {
+        _honesty: datavizAdapter.honesty,
+        light: {
+          colors: light.colors.map((c) => ({
+            index: c.index, hex: c.hex.toLowerCase(),
+            oklch: { l: round(c.oklch.l), c: round(c.oklch.c), h: round(c.oklch.h, 2) },
+          })),
+          separation: light.separation,
+        },
+        dark: {
+          colors: dark.colors.map((c) => ({
+            index: c.index, hex: c.hex.toLowerCase(),
+            oklch: { l: round(c.oklch.l), c: round(c.oklch.c), h: round(c.oklch.h, 2) },
+          })),
+          separation: dark.separation,
+        },
+      }),
+    ];
+  },
 };
 
 const MUI_INTENTIONS: Record<string, FamilyName> = {

@@ -9,9 +9,11 @@ const clone = (system: ColorSystem): ColorSystem =>
 describe('defaultContracts (declared pair graph)', () => {
   it('generates role-job contracts, not a cross-product', () => {
     const contracts = defaultContracts();
+    // Per mode group (normal AA / high-contrast AAA-grade):
     // 8 families x (2 + 5 + 2 + 2) + neutral-on-step3 (16 - 1 duplicate)
-    // + 1 disabled legibility contract.
-    expect(contracts).toHaveLength(104);
+    // + 1 disabled legibility contract = 104; two groups = 208 contracts
+    // covering 416 pairs (208 x 2 modes).
+    expect(contracts).toHaveLength(208);
     const byId = new Map(contracts.map((c) => [c.id, c]));
     expect(byId.get('primary.11-on-primary.1')?.minContrast).toBe(4.5);
     expect(byId.get('primary.12-on-primary.5')?.minContrast).toBe(4.5);
@@ -22,8 +24,16 @@ describe('defaultContracts (declared pair graph)', () => {
     expect(byId.get('on-primary.10')?.minContrast).toBe(4.5);
     expect(byId.get('neutral.11-on-danger.3')?.minContrast).toBe(4.5);
     expect(byId.get('neutral.12-on-success.3')?.minContrast).toBe(4.5);
+    // High-contrast modes: AAA-grade thresholds, large-text on-solid.
+    expect(byId.get('primary.11-on-primary.1.hc')?.minContrast).toBe(7);
+    expect(byId.get('primary.8-on-primary.2.hc')).toMatchObject({
+      minContrast: 4.5, kind: 'non-text',
+    });
+    expect(byId.get('on-primary.9.hc')).toMatchObject({
+      minContrast: 4.5, kind: 'large-text',
+    });
     for (const contract of contracts) {
-      expect(contract.modes).toHaveLength(4);
+      expect(contract.modes).toHaveLength(2);
     }
   });
 
@@ -56,7 +66,7 @@ describe('validateSystem on solver-built systems', () => {
       const failed = result.pairs.filter((p) => p.status === 'fail');
       expect(failed, `seed ${seed}`).toEqual([]);
       expect(result.gates.fail, `seed ${seed}`).toBe(0);
-      expect(result.pairs.length).toBe(104 * 4);
+      expect(result.pairs.length).toBe(208 * 2);
       expect(result.gates.pass).toBeGreaterThan(0);
     }
   });
@@ -238,7 +248,7 @@ describe('validator catches broken input', () => {
     ).toBe(true);
   });
 
-  it('unpinned pair failure gets a smallest-change pin fix, hue held', () => {
+  it('unverified pair fix is withdrawn, never suggested', () => {
     const system = clone(buildSystem({ seed: '#2563EB' }));
     const text = system.modes.light.primary[10];
     if (text) {
@@ -250,7 +260,27 @@ describe('validator catches broken input', () => {
       (d) => d.id === 'pair.primary.11-on-primary.1.light',
     );
     expect(diagnostic?.severity).toBe('error');
+    // A pin applies in every mode: pinning light-mode text would break
+    // dark modes, so rebuild verification withdraws the patch honestly.
+    expect(diagnostic?.fix?.patch).toEqual({});
+    expect(diagnostic?.fix?.description).toMatch(/No automatic fix verified/);
+  });
+
+  it('verified pair fix is suggested with rebuild evidence', () => {
+    const system = buildSystem({
+      seed: '#2563EB',
+      pins: { 'primary-1': '#FFFFFF', 'primary-2': '#FFFFFF' },
+    });
+    const result = validateSystem(system);
+    const diagnostic = result.diagnostics.find(
+      (d) => d.id === 'pair.primary.11-on-primary.1.dark',
+    );
     expect(diagnostic?.fix?.patch.pins?.['primary-11']).toMatch(/^#[0-9A-F]{6}$/);
-    expect(diagnostic?.fix?.description).toMatch(/hue held/);
+    expect(diagnostic?.fix?.description).toMatch(/Verified by rebuild/);
+    const rebuilt = buildSystem({
+      ...system.config,
+      pins: { ...system.config.pins, ...(diagnostic?.fix?.patch.pins ?? {}) },
+    });
+    expect(validateSystem(rebuilt).gates.fail).toBeLessThan(result.gates.fail);
   });
 });

@@ -27,7 +27,7 @@ import {
   simulateCvd,
 } from '@cse/core';
 import type { CvdType, Oklch } from '@cse/core';
-import { FAMILIES, MODES } from '@cse/solver';
+import { buildSystem, FAMILIES, MODES } from '@cse/solver';
 import type {
   ColorSystem,
   FamilyName,
@@ -90,73 +90,97 @@ export interface ValidateOptions {
   modes?: ModeKey[];
   /** Simulated deltaEOK below which semantic solids warn as confusable. */
   cvdThreshold?: number;
+  /**
+   * Rebuild the system with each suggested fix patch and withdraw any
+   * patch that does not verify (default true). A patch is never suggested
+   * when applying it would increase gate failures.
+   */
+  verifyFixes?: boolean;
 }
 
 const SEMANTIC_FAMILIES: readonly FamilyName[] = ['success', 'warning', 'danger', 'info'];
 const CVD_TYPES: readonly CvdType[] = ['protan', 'deutan', 'tritan'];
 const DEFAULT_CVD_THRESHOLD = 0.07;
 
-/** Declared pair graph generated from role jobs (architecture.md). */
+const NORMAL_MODES: ModeKey[] = ['light', 'dark'];
+const HC_MODES: ModeKey[] = ['light-high-contrast', 'dark-high-contrast'];
+
+/**
+ * Declared pair graph generated from role jobs (architecture.md).
+ *
+ * Thresholds follow WCAG 2.2: normal modes are AA (text 4.5, large-text
+ * and non-text 3.0); high-contrast modes are AAA-grade (text 7.0,
+ * large-text and non-text 4.5). On-solid button labels are normal text
+ * at AA and large-text (bold label) at AAA, because a mid-lightness
+ * solid cannot reach 7:1 against any label color — claiming otherwise
+ * would fail every vivid brand. Disabled stays legibility-only.
+ */
 export function defaultContracts(): PairContract[] {
-  const modes = [...MODES];
   const contracts: PairContract[] = [];
   const seen = new Set<string>();
   const add = (c: PairContract): void => {
-    const key = `${c.foreground}|${c.background}|${c.kind}`;
+    const key = `${c.foreground}|${c.background}|${c.kind}|${c.modes.join(',')}|${c.minContrast}`;
     if (seen.has(key)) return;
     seen.add(key);
     contracts.push(c);
   };
+  // [modes, idSuffix, textThreshold, nonTextThreshold, onSolidKind, onSolidThreshold]
+  const groups: [ModeKey[], string, number, number, ContractKind, number][] = [
+    [NORMAL_MODES, '', 4.5, 3.0, 'text', 4.5],
+    [HC_MODES, '.hc', 7.0, 4.5, 'large-text', 4.5],
+  ];
 
-  for (const family of FAMILIES) {
-    for (const bg of [1, 2]) {
-      add({
-        id: `${family}.11-on-${family}.${bg}`,
-        foreground: `${family}.11`, background: `${family}.${bg}`,
-        minContrast: 4.5, kind: 'text', modes,
-      });
+  for (const [modes, suffix, text, nonText, onKind, onThreshold] of groups) {
+    for (const family of FAMILIES) {
+      for (const bg of [1, 2]) {
+        add({
+          id: `${family}.11-on-${family}.${bg}${suffix}`,
+          foreground: `${family}.11`, background: `${family}.${bg}`,
+          minContrast: text, kind: 'text', modes,
+        });
+      }
+      for (const bg of [1, 2, 3, 4, 5]) {
+        add({
+          id: `${family}.12-on-${family}.${bg}${suffix}`,
+          foreground: `${family}.12`, background: `${family}.${bg}`,
+          minContrast: text, kind: 'text', modes,
+        });
+      }
+      for (const bg of [1, 2]) {
+        add({
+          id: `${family}.8-on-${family}.${bg}${suffix}`,
+          foreground: `${family}.8`, background: `${family}.${bg}`,
+          minContrast: nonText, kind: 'non-text', modes,
+        });
+      }
+      for (const step of [9, 10]) {
+        add({
+          id: `on-${family}.${step}${suffix}`,
+          foreground: `on.${family}.${step}`, background: `${family}.${step}`,
+          minContrast: onThreshold, kind: onKind, modes,
+        });
+      }
     }
-    for (const bg of [1, 2, 3, 4, 5]) {
-      add({
-        id: `${family}.12-on-${family}.${bg}`,
-        foreground: `${family}.12`, background: `${family}.${bg}`,
-        minContrast: 4.5, kind: 'text', modes,
-      });
+
+    // Neutral text on every family's soft tint surface (step 3).
+    for (const family of FAMILIES) {
+      for (const step of [11, 12]) {
+        add({
+          id: `neutral.${step}-on-${family}.3${suffix}`,
+          foreground: `neutral.${step}`, background: `${family}.3`,
+          minContrast: text, kind: 'text', modes,
+        });
+      }
     }
-    for (const bg of [1, 2]) {
-      add({
-        id: `${family}.8-on-${family}.${bg}`,
-        foreground: `${family}.8`, background: `${family}.${bg}`,
-        minContrast: 3.0, kind: 'non-text', modes,
-      });
-    }
-    for (const step of [9, 10]) {
-      add({
-        id: `on-${family}.${step}`,
-        foreground: `on.${family}.${step}`, background: `${family}.${step}`,
-        minContrast: 4.5, kind: 'text', modes,
-      });
-    }
+
+    // Disabled text: legibility only, never a gate failure (WCAG inactive
+    // component exemption, research-notes section 2).
+    add({
+      id: `neutral.disabled-on-neutral.3${suffix}`,
+      foreground: 'neutral.8', background: 'neutral.3',
+      minContrast: nonText, kind: 'legibility', modes, state: 'disabled',
+    });
   }
-
-  // Neutral text on every family's soft tint surface (step 3).
-  for (const family of FAMILIES) {
-    for (const step of [11, 12]) {
-      add({
-        id: `neutral.${step}-on-${family}.3`,
-        foreground: `neutral.${step}`, background: `${family}.3`,
-        minContrast: 4.5, kind: 'text', modes,
-      });
-    }
-  }
-
-  // Disabled text: legibility only, never a gate failure (WCAG inactive
-  // component exemption, research-notes section 2).
-  add({
-    id: 'neutral.disabled-on-neutral.3',
-    foreground: 'neutral.8', background: 'neutral.3',
-    minContrast: 3.0, kind: 'legibility', modes, state: 'disabled',
-  });
 
   return contracts;
 }
@@ -387,8 +411,10 @@ function pinDiagnostics(system: ColorSystem): Diagnostic[] {
       const stepColor = system.modes[mode]?.[family]?.[step - 1];
       if (!stepColor) continue;
       const delta = deltaEOK(stepColor.oklch, pinned);
+      const alphaDelta = Math.abs((stepColor.oklch.alpha ?? 1) - (pinned.alpha ?? 1));
       const expectedHex = oklchToHex(pinned);
-      if (delta > 0.001 || stepColor.hex.toUpperCase() !== expectedHex.toUpperCase()) {
+      if (delta > 0.001 || alphaDelta > 0.01
+        || stepColor.hex.toUpperCase() !== expectedHex.toUpperCase()) {
         diagnostics.push({
           id: `pin.moved.${mode}.${key}`,
           severity: 'error',
@@ -429,11 +455,14 @@ function lockDiagnostics(system: ColorSystem): Diagnostic[] {
   };
   for (const [family, seed] of Object.entries(system.config.familySeeds)) {
     const parsed = parseColor(seed);
-    if (parsed) checkHue(family as FamilyName, parsed.h, `familySeeds.${family}`);
+    if (parsed && parsed.c >= 0.02) {
+      checkHue(family as FamilyName, parsed.h, `familySeeds.${family}`);
+    }
   }
   if (
     system.config.locks.seed &&
-    system.config.familySeeds.primary === undefined
+    system.config.familySeeds.primary === undefined &&
+    system.meta.seedOklch.c >= 0.02
   ) {
     checkHue('primary', system.meta.seedOklch.h, 'Locked seed');
   }
@@ -453,6 +482,101 @@ function collisionDiagnostics(system: ColorSystem): Diagnostic[] {
     threshold: 0.14,
     fix: respectLocks(system, collision.fix),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Fix verification by rebuild
+// ---------------------------------------------------------------------------
+
+function mergePatch(
+  config: ColorSystem['config'], patch: Partial<SystemConfig>,
+): SystemConfig {
+  return {
+    ...config,
+    ...patch,
+    familySeeds: { ...config.familySeeds, ...(patch.familySeeds ?? {}) },
+    pins: { ...config.pins, ...(patch.pins ?? {}) },
+    locks: { ...config.locks, ...(patch.locks ?? {}) },
+  };
+}
+
+/**
+ * Every non-empty fix patch is applied and the system rebuilt +
+ * revalidated before it is suggested. A patch that increases gate
+ * failures, fails to clear its own diagnostic, or does not build is
+ * withdrawn and replaced with an honest no-fix. Verified patches say so,
+ * with the before/after failure count as evidence.
+ */
+function verifyFixes(
+  system: ColorSystem,
+  diagnostics: Diagnostic[],
+  gates: { pass: number; warn: number; fail: number },
+  opts: ValidateOptions,
+): void {
+  const cache = new Map<string, { fail: number; pairs: PairResult[]; collisions: string[] } | null>();
+  for (const diagnostic of diagnostics) {
+    const patch = diagnostic.fix?.patch;
+    if (!diagnostic.fix || !patch || Object.keys(patch).length === 0) continue;
+    const cacheKey = JSON.stringify(patch);
+    let rebuilt = cache.get(cacheKey);
+    if (rebuilt === undefined) {
+      try {
+        const nextSystem = buildSystem(mergePatch(system.config, patch));
+        const next = validateSystem(nextSystem, { ...opts, verifyFixes: false });
+        rebuilt = {
+          fail: next.gates.fail,
+          pairs: next.pairs,
+          collisions: nextSystem.meta.collisions.map(
+            (c) => `${c.brand}-${c.semantic}`),
+        };
+      } catch {
+        rebuilt = null;
+      }
+      cache.set(cacheKey, rebuilt);
+    }
+
+    let verified = false;
+    let reason = 'the patched config does not build';
+    if (rebuilt) {
+      if (rebuilt.fail > gates.fail) {
+        reason = `rebuilding with it increases gate failures ${gates.fail} -> ${rebuilt.fail}`;
+      } else if (diagnostic.id.startsWith('pair.')) {
+        const mode = MODES.find((m) => diagnostic.id.endsWith(`.${m}`));
+        const contractId = diagnostic.id.slice('pair.'.length, mode ? -(mode.length + 1) : undefined);
+        const pair = rebuilt.pairs.find(
+          (p) => p.contractId === contractId && p.mode === mode);
+        verified = pair?.status === 'pass' && rebuilt.fail < gates.fail;
+        if (!verified) {
+          reason = pair?.status !== 'pass'
+            ? 'rebuilding with it does not make this pair pass'
+            : `rebuilding with it does not reduce gate failures (${gates.fail} -> ${rebuilt.fail})`;
+        }
+      } else if (diagnostic.id.startsWith('collision.')) {
+        const pairKey = diagnostic.id.slice('collision.'.length);
+        verified = !rebuilt.collisions.includes(pairKey);
+        if (!verified) reason = 'rebuilding with it does not clear this collision';
+      } else {
+        verified = rebuilt.fail < gates.fail;
+        if (!verified) {
+          reason = `rebuilding with it does not reduce gate failures (${gates.fail} -> ${rebuilt.fail})`;
+        }
+      }
+    }
+
+    diagnostic.fix = verified && rebuilt
+      ? {
+          description:
+            `${diagnostic.fix.description} ` +
+            `(Verified by rebuild: gate failures ${gates.fail} -> ${rebuilt.fail}.)`,
+          patch,
+        }
+      : {
+          description:
+            `No automatic fix verified: ${reason}, so no patch is suggested. ` +
+            'Adjust the seed, familySeeds, energy or pins manually and re-validate.',
+          patch: {},
+        };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -541,6 +665,8 @@ export function validateSystem(
     else if (diagnostic.severity === 'warning') gates.warn++;
   }
   diagnostics.push(...extra);
+
+  if (opts.verifyFixes !== false) verifyFixes(system, diagnostics, gates, opts);
 
   return { gates, pairs, diagnostics };
 }

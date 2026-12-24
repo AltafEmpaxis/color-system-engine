@@ -266,8 +266,8 @@ export function parseSeed(seed: string): Oklch | null {
 /** Gamut badge text: truthful about what a screen can show (D-22). */
 export function gamutLabel(step: StepColor): string {
   if (step.inSrgb) return 'sRGB';
-  if (step.inDisplayP3) return 'P3 only';
-  return 'Outside P3';
+  if (step.inDisplayP3) return 'Display P3 only';
+  return 'Outside Display P3';
 }
 
 /**

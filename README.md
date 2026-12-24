@@ -36,8 +36,11 @@ and the CLI are surfaces on that engine, not separate implementations.
   legibility warning, never a gate failure (WCAG inactive-component
   exemption). CVD confusion and brand/semantic hue collisions are
   reported as warnings with fixes; semantic anchors are never moved and
-  pins/locks are never overridden.
-- **Export:** 12 adapters (table below), plus a token diff between two
+  pins/locks are never overridden. High-contrast modes use AAA-grade
+  thresholds (text 7:1, large/non-text 4.5:1), and every suggested fix
+  patch is verified by rebuilding the system with it — a patch that
+  would increase gate failures is withdrawn, never suggested.
+- **Export:** 13 adapters (table below), plus a token diff between two
   system versions ("what changed, by how much deltaEOK").
 
 ## Quickstart
@@ -66,7 +69,9 @@ CLI (after `npm run build:packages`, or the full build above):
 node packages/cli/dist/main.js check --seed '#3366FF'
 node packages/cli/dist/main.js check --config my-config.json --json
 
-# Export tokens (all adapters, or a comma-separated subset)
+# Export tokens (all adapters, or a comma-separated subset).
+# build writes nothing when gates fail unless --force; --fail-on-warn
+# makes warnings exit 1 in both commands.
 node packages/cli/dist/main.js build --seed '#3366FF' --out ./tokens
 node packages/cli/dist/main.js build --seed '#3366FF' --out ./tokens --adapter css,dtcg,mui
 ```
@@ -122,6 +127,7 @@ generation, and we do not claim otherwise.
 | `mui` | MUI `colors.json` palette, light + dark | Native shape, **hex only** (no `nativeColor`); wide-gamut colors are gamut-mapped sRGB hex |
 | `dtcg` | DTCG 2025.10 tokens + resolver | Native format: structured OKLCH objects with hex fallback, alias references, per-mode primitives + resolver (resolver tool support is still uneven, so flat files are emitted too) |
 | `json` | Plain solved-system JSON | Native format |
+| `dataviz` | Categorical chart palette (CSS + JSON, light/dark) | Native format; CVD separation measured and reported, not guaranteed for every count |
 | `material` | Material 3 role names | **Mapping only** — not HCT / Material You dynamic-color generation |
 | `fluent` | Fluent 2 alias token names | **Mapping only** |
 | `primer` | Primer `fgColor`/`bgColor`/`borderColor` names | **Mapping only** |

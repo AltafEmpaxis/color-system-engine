@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import {
   FAMILIES,
   formatOklchSafe,
+  gamutLabel,
   type ColorSystem,
   type FamilyName,
   type GamutTarget,
@@ -69,7 +70,11 @@ export function ProductPreview() {
                 Get started
               </button>
               <button type="button" className="btn btn-secondary"
-                onClick={() => setActionFeedback('Docs opened in a new tab.')}>
+                onClick={() => {
+                  document.getElementById('understand')
+                    ?.scrollIntoView({ behavior: 'smooth' });
+                  setActionFeedback('Docs are the Understand section below.');
+                }}>
                 View docs
               </button>
               <button type="button" className="btn btn-ghost"
@@ -161,12 +166,6 @@ const FAMILY_JOBS: Record<FamilyName, { name: string; job: string }> = {
   danger: { name: 'Danger', job: 'reserved meaning' },
   info: { name: 'Info', job: 'reserved meaning' },
 };
-
-function gamutMeta(step: StepColor): string {
-  if (step.inSrgb) return 'sRGB';
-  if (step.inDisplayP3) return 'Display P3 only';
-  return 'Outside sRGB';
-}
 
 function outsideTarget(step: StepColor, gamut: GamutTarget): boolean {
   return gamut === 'srgb' ? !step.inSrgb : !step.inDisplayP3;
@@ -264,7 +263,7 @@ function FamilyStrip(props: {
         <div className="inspector-values">
           <span className="mono">{selected.hex}</span>
           <span className="mono inspector-oklch">{formatOklchSafe(selected.oklch)}</span>
-          <span className="inspector-gamut">{gamutMeta(selected)}</span>
+          <span className="inspector-gamut">{gamutLabel(selected)}</span>
         </div>
         <button
           type="button"

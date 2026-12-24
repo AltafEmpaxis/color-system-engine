@@ -19,6 +19,7 @@
  * report, not the solver's to override.
  */
 import {
+  categoricalPalette,
   contrastRatio,
   deltaEOK,
   gamutMapSrgb,
@@ -31,7 +32,8 @@ import {
   oklchToHex,
   parseColor,
 } from '@cse/core';
-import type { Gamut, Oklch } from '@cse/core';
+import type { CategoricalPalette, Gamut, Oklch } from '@cse/core';
+export type { CategoricalPalette } from '@cse/core';
 
 export type FamilyName =
   | 'primary' | 'secondary' | 'accent' | 'neutral'
@@ -109,6 +111,8 @@ export interface ColorSystem {
     cusp: Record<FamilyName, { l: number; c: number; h: number }>;
     collisions: Collision[];
     seedOklch: Oklch;
+    /** Data-viz categorical series (8) per background, CVD-checked. */
+    categorical: { light: CategoricalPalette; dark: CategoricalPalette };
   };
 }
 
@@ -158,10 +162,140 @@ function angleDiff(from: number, to: number): number {
   return d > 180 ? d - 360 : d;
 }
 
-function parseOrThrow(input: string, what: string): Oklch {
+function parseOrThrow(input: string, what: string, keepAlpha = false): Oklch {
   const parsed = parseColor(input);
   if (!parsed) throw new Error(`Invalid ${what} color: ${JSON.stringify(input)}`);
-  return { l: parsed.l, c: Math.max(0, parsed.c), h: normalizeHue(parsed.h) };
+  const out: Oklch = { l: parsed.l, c: Math.max(0, parsed.c), h: normalizeHue(parsed.h) };
+  if (parsed.alpha !== undefined && parsed.alpha < 1) {
+    if (!keepAlpha) {
+      throw new Error(
+        `Invalid ${what} color ${JSON.stringify(input)}: alpha ${parsed.alpha} is not ` +
+        'supported here; composite it over its background first (pins keep alpha).',
+      );
+    }
+    out.alpha = parsed.alpha;
+  }
+  return out;
+}
+
+/** Chroma below this is achromatic for family purposes (~1 JND). */
+export const ACHROMATIC_CHROMA = 0.02;
+
+const HARMONY_VALUES: readonly Harmony[] = [
+  'analogous', 'complementary', 'split', 'triadic', 'tetradic', 'mono',
+];
+const NEUTRAL_VALUES: readonly NeutralTemperature[] = ['cool', 'warm', 'brand'];
+const GAMUT_VALUES: readonly Gamut[] = ['srgb', 'display-p3'];
+const CONFIG_KEYS: ReadonlySet<string> = new Set([
+  'seed', 'familySeeds', 'harmony', 'neutralTemperature', 'energy',
+  'gamut', 'pins', 'locks',
+]);
+const LOCK_KEYS: ReadonlySet<string> = new Set([
+  'seed', 'harmony', 'neutralTemperature', 'energy',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Validate an untrusted config (CLI JSON, reproduce code, JS callers
+ * bypassing TypeScript). Unknown keys, wrong types, non-finite numbers
+ * and bogus enum values are clear errors — never silently coerced into
+ * NaN channels or a fallback harmony. Returns the config unchanged.
+ */
+export function validateSystemConfig(config: unknown): SystemConfig {
+  if (!isRecord(config)) {
+    throw new Error(`Invalid config: expected an object, got ${config === null ? 'null' : typeof config}`);
+  }
+  for (const key of Object.keys(config)) {
+    if (!CONFIG_KEYS.has(key)) {
+      throw new Error(
+        `Invalid config: unknown key ${JSON.stringify(key)}; ` +
+        `valid keys are ${[...CONFIG_KEYS].join(', ')}`,
+      );
+    }
+  }
+  if (typeof config.seed !== 'string' || config.seed.trim() === '') {
+    throw new Error('Invalid config: seed must be a non-empty color string');
+  }
+  parseOrThrow(config.seed, 'seed');
+  if (config.harmony !== undefined
+    && !HARMONY_VALUES.includes(config.harmony as Harmony)) {
+    throw new Error(
+      `Invalid config: harmony must be one of ${HARMONY_VALUES.join(', ')}, ` +
+      `got ${JSON.stringify(config.harmony)}`,
+    );
+  }
+  if (config.neutralTemperature !== undefined
+    && !NEUTRAL_VALUES.includes(config.neutralTemperature as NeutralTemperature)) {
+    throw new Error(
+      `Invalid config: neutralTemperature must be one of ${NEUTRAL_VALUES.join(', ')}, ` +
+      `got ${JSON.stringify(config.neutralTemperature)}`,
+    );
+  }
+  if (config.gamut !== undefined && !GAMUT_VALUES.includes(config.gamut as Gamut)) {
+    throw new Error(
+      `Invalid config: gamut must be one of ${GAMUT_VALUES.join(', ')}, ` +
+      `got ${JSON.stringify(config.gamut)}`,
+    );
+  }
+  if (config.energy !== undefined
+    && (typeof config.energy !== 'number' || !Number.isFinite(config.energy))) {
+    throw new Error(
+      `Invalid config: energy must be a finite number, got ${JSON.stringify(config.energy)}`,
+    );
+  }
+  if (config.familySeeds !== undefined) {
+    if (!isRecord(config.familySeeds)) {
+      throw new Error('Invalid config: familySeeds must be an object keyed by family');
+    }
+    for (const [family, value] of Object.entries(config.familySeeds)) {
+      if (!FAMILIES.includes(family as FamilyName)) {
+        throw new Error(
+          `Invalid config: familySeeds has unknown family ${JSON.stringify(family)}; ` +
+          `valid families are ${FAMILIES.join(', ')}`,
+        );
+      }
+      if (typeof value !== 'string') {
+        throw new Error(`Invalid config: familySeeds.${family} must be a color string`);
+      }
+      parseOrThrow(value, `familySeeds.${family}`);
+    }
+  }
+  if (config.pins !== undefined) {
+    if (!isRecord(config.pins)) {
+      throw new Error('Invalid config: pins must be an object keyed by "family-step"');
+    }
+    for (const [key, value] of Object.entries(config.pins)) {
+      const match = /^([a-z]+)-(\d{1,2})$/.exec(key);
+      const family = match?.[1] as FamilyName | undefined;
+      const step = match ? Number(match[2]) : NaN;
+      if (!family || !FAMILIES.includes(family) || step < 1 || step > 12) {
+        throw new Error(
+          `Invalid pin key ${JSON.stringify(key)}; expected "family-step" with step 1..12`,
+        );
+      }
+      if (typeof value !== 'string') {
+        throw new Error(`Invalid config: pins[${JSON.stringify(key)}] must be a color string`);
+      }
+      parseOrThrow(value, `pin ${key}`, true);
+    }
+  }
+  if (config.locks !== undefined) {
+    if (!isRecord(config.locks)) {
+      throw new Error('Invalid config: locks must be an object of booleans');
+    }
+    for (const [key, value] of Object.entries(config.locks)) {
+      if (!LOCK_KEYS.has(key)) {
+        throw new Error(`Invalid config: locks has unknown key ${JSON.stringify(key)}`);
+      }
+      if (typeof value !== 'boolean') {
+        throw new Error(`Invalid config: locks.${key} must be a boolean`);
+      }
+    }
+  }
+  return config as unknown as SystemConfig;
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +349,12 @@ interface FamilySpec {
   budget: number;
   cusp: { l: number; c: number; h: number };
   neutral: boolean;
+  /** Seed was achromatic: this family is a tinted neutral, never a hue. */
+  achromatic?: boolean;
+  /** Neutral-chroma multiplier distinguishing achromatic brand families. */
+  neutralScale?: number;
+  /** Seed lightness anchoring the solid step (primary / familySeeds). */
+  anchorL?: number;
 }
 
 /**
@@ -279,9 +419,9 @@ function chromaAt(
   spec: FamilySpec, plan: ModePlan, stepIndex: number, l: number, ctx: BuildContext,
 ): number {
   const cap = cappedMaxChroma(l, spec.hue, ctx.gamut) * 0.98;
-  if (spec.neutral) {
+  if (spec.neutral || spec.achromatic) {
     const shape = NEUTRAL_SHAPE[stepIndex] ?? 1;
-    return Math.min(ctx.neutralBaseChroma * shape, cap);
+    return Math.min(ctx.neutralBaseChroma * (spec.neutralScale ?? 1) * shape, cap);
   }
   let c = spec.cusp.c * (plan.bell[stepIndex] ?? 0.5) * spec.budget * ctx.energy;
   // Dark surfaces are tinted, not saturated: cap absolute chroma on steps 1-3.
@@ -295,9 +435,13 @@ function colorAt(
   return { l, c: chromaAt(spec, plan, stepIndex, l, ctx), h: spec.hue };
 }
 
-/** Contrast measured on the rendered (gamut-mapped) color, as shipped. */
+/**
+ * Contrast measured on the rendered hex exactly as shipped (gamut-mapped
+ * and 8-bit quantized), matching the validator. Measuring the unquantized
+ * OKLCH let a repaired border land at 4.498:1 against a 4.5 threshold.
+ */
 function renderedContrast(fg: Oklch, bg: Oklch): number {
-  return contrastRatio(gamutMapSrgb(fg), gamutMapSrgb(bg));
+  return contrastRatio(oklchToHex(fg), oklchToHex(bg));
 }
 
 /**
@@ -364,13 +508,23 @@ function buildRamp(
 
   // Solid lightness moves toward the hue's cusp, bounded so the ladder
   // stays strictly monotonic and on-solid contrast remains reachable.
-  const solidBase = spec.neutral
+  const cuspSolid = spec.neutral || spec.achromatic
     ? plan.dark
       ? (plan.highContrast ? 0.68 : 0.64)
       : (plan.highContrast ? 0.48 : 0.55)
     : plan.dark
       ? clamp(spec.cusp.l, plan.highContrast ? 0.62 : 0.55, 0.72)
       : clamp(spec.cusp.l, plan.highContrast ? 0.46 : 0.52, plan.highContrast ? 0.5 : 0.62);
+  // Seed lightness anchors the solid: a dark seed gets a deeper solid, a
+  // light seed a brighter one, pulled 45% of the way within mode bounds
+  // that keep the ladder and on-solid contrast reachable.
+  const solidBase = spec.anchorL === undefined
+    ? cuspSolid
+    : cuspSolid + (clamp(
+        spec.anchorL,
+        plan.dark ? 0.5 : 0.44,
+        plan.dark ? 0.76 : (plan.highContrast ? 0.6 : 0.68),
+      ) - cuspSolid) * 0.45;
   ls[8] = solidBase;
   ls[9] = solidBase + (plan.dark ? 0.032 : -0.032);
 
@@ -382,7 +536,7 @@ function buildRamp(
   // holds it to a legibility target there too (validator: warning only).
   if (!pin(8)) {
     const bgs = [at(0), at(1)];
-    if (spec.neutral) bgs.push(at(2));
+    if (spec.neutral || spec.achromatic) bgs.push(at(2));
     // Bounds are wide: green/yellow borders must darken past the initial
     // solid lightness to reach 3:1, and the solid is pulled after them
     // below to restore monotonicity.
@@ -455,48 +609,91 @@ function resolveConfig(config: SystemConfig): ResolvedConfig {
 }
 
 function saturationRatio(seed: Oklch, cuspC: number): number {
-  if (cuspC <= 0) return 0.35;
-  return clamp(seed.c / cuspC, 0.35, 1);
+  if (cuspC <= 0) return 0.18;
+  return clamp(seed.c / cuspC, 0.18, 1);
 }
 
 function familySpecs(
   resolved: ResolvedConfig, seedOklch: Oklch,
 ): Record<FamilyName, FamilySpec> {
   const seedHue = seedOklch.h;
+  const seedAchromatic = seedOklch.c < ACHROMATIC_CHROMA;
   const [secondaryOffset, accentOffset] = HARMONY_OFFSETS[resolved.harmony];
   const seedRatio = saturationRatio(seedOklch, findCusp(seedHue).c);
+  // An achromatic seed has no hue (parse reports 0 = red). Brand families
+  // become tinted neutrals around the neutral temperature instead of
+  // inventing a red brand; semantic anchors keep their meanings.
+  const neutralHue = resolved.neutralTemperature === 'warm'
+    ? NEUTRAL_HUES.warm
+    : NEUTRAL_HUES.cool;
+  const achromaticHue: Partial<Record<FamilyName, number>> = {
+    primary: neutralHue,
+    secondary: resolved.neutralTemperature === 'warm' ? NEUTRAL_HUES.cool : NEUTRAL_HUES.warm,
+    accent: neutralHue,
+  };
+  const achromaticScale: Partial<Record<FamilyName, number>> = {
+    primary: 1.5, secondary: 1.0, accent: 0.7,
+  };
 
-  const hueFor = (name: FamilyName): { hue: number; budget: number } => {
+  const hueFor = (name: FamilyName): Partial<FamilySpec> & { hue: number; budget: number } => {
     const locked = resolved.familySeeds[name];
     if (locked !== undefined) {
       const parsed = parseOrThrow(locked, `familySeeds.${name}`);
-      return { hue: parsed.h, budget: saturationRatio(parsed, findCusp(parsed.h).c) };
+      if (parsed.c < ACHROMATIC_CHROMA && name !== 'neutral') {
+        return {
+          hue: achromaticHue[name] ?? neutralHue, budget: 0,
+          achromatic: true, neutralScale: achromaticScale[name] ?? 1,
+          anchorL: parsed.l,
+        };
+      }
+      return {
+        hue: parsed.h,
+        budget: saturationRatio(parsed, findCusp(parsed.h).c),
+        anchorL: parsed.l,
+      };
     }
     switch (name) {
       case 'primary':
-        return { hue: seedHue, budget: seedRatio };
+        return seedAchromatic
+          ? {
+              hue: neutralHue, budget: 0, achromatic: true,
+              neutralScale: achromaticScale.primary, anchorL: seedOklch.l,
+            }
+          : { hue: seedHue, budget: seedRatio, anchorL: seedOklch.l };
       case 'secondary':
-        return {
-          hue: normalizeHue(seedHue + secondaryOffset),
-          budget: seedRatio * (resolved.harmony === 'mono' ? 0.55 : 0.85),
-        };
+        return seedAchromatic
+          ? {
+              hue: achromaticHue.secondary ?? neutralHue, budget: 0,
+              achromatic: true, neutralScale: achromaticScale.secondary,
+            }
+          : {
+              hue: normalizeHue(seedHue + secondaryOffset),
+              budget: seedRatio * (resolved.harmony === 'mono' ? 0.55 : 0.85),
+            };
       case 'accent':
-        return {
-          hue: normalizeHue(seedHue + accentOffset),
-          budget: seedRatio * (resolved.harmony === 'mono' ? 1.1 : 1.0),
-        };
+        return seedAchromatic
+          ? {
+              hue: neutralHue, budget: 0, achromatic: true,
+              neutralScale: achromaticScale.accent,
+            }
+          : {
+              hue: normalizeHue(seedHue + accentOffset),
+              budget: seedRatio * (resolved.harmony === 'mono' ? 1.1 : 1.0),
+            };
       case 'neutral':
         return {
-          hue: resolved.neutralTemperature === 'brand'
+          hue: resolved.neutralTemperature === 'brand' && !seedAchromatic
             ? seedHue
-            : NEUTRAL_HUES[resolved.neutralTemperature],
+            : neutralHue,
           budget: 0,
         };
       default: {
-        // Semantic anchors are reserved; a nearby seed may nudge them by
-        // at most 5 degrees toward itself (proximity-weighted, so a
-        // distant seed leaves the meaning zone untouched).
+        // Semantic anchors are reserved; a nearby chromatic seed may nudge
+        // them by at most 5 degrees toward itself (proximity-weighted, so
+        // a distant seed leaves the meaning zone untouched). An
+        // achromatic seed has no hue and never nudges.
         const anchor = SEMANTIC_ANCHORS[name];
+        if (seedAchromatic) return { hue: anchor, budget: 0.92 };
         const diff = angleDiff(anchor, seedHue);
         const shift =
           clamp(diff * 0.08, -5, 5) * Math.max(0, 1 - Math.abs(diff) / 90);
@@ -507,8 +704,18 @@ function familySpecs(
 
   const specs = {} as Record<FamilyName, FamilySpec>;
   for (const name of FAMILIES) {
-    const { hue, budget } = hueFor(name);
-    specs[name] = { name, hue, budget, cusp: findCusp(hue), neutral: name === 'neutral' };
+    const partial = hueFor(name);
+    specs[name] = {
+      name,
+      hue: partial.hue,
+      budget: partial.budget,
+      cusp: findCusp(partial.hue),
+      neutral: name === 'neutral',
+      ...(partial.achromatic ? { achromatic: true } : {}),
+      ...(partial.neutralScale !== undefined
+        ? { neutralScale: partial.neutralScale } : {}),
+      ...(partial.anchorL !== undefined ? { anchorL: partial.anchorL } : {}),
+    };
   }
   return specs;
 }
@@ -578,7 +785,26 @@ function detectCollisions(
 // Public API
 // ---------------------------------------------------------------------------
 
+const categoricalCache = new Map<string, { light: CategoricalPalette; dark: CategoricalPalette }>();
+
+function categoricalFor(seedHue: number | undefined): {
+  light: CategoricalPalette; dark: CategoricalPalette;
+} {
+  const key = seedHue === undefined ? 'achromatic' : String(Math.round(seedHue));
+  let hit = categoricalCache.get(key);
+  if (!hit) {
+    hit = {
+      light: categoricalPalette({ count: 8, mode: 'light', seedHue }),
+      dark: categoricalPalette({ count: 8, mode: 'dark', seedHue }),
+    };
+    if (categoricalCache.size > 720) categoricalCache.clear();
+    categoricalCache.set(key, hit);
+  }
+  return hit;
+}
+
 export function buildSystem(config: SystemConfig): ColorSystem {
+  validateSystemConfig(config);
   const resolved = resolveConfig(config);
   const seedOklch = parseOrThrow(resolved.seed, 'seed');
 
@@ -592,7 +818,7 @@ export function buildSystem(config: SystemConfig): ColorSystem {
         `Invalid pin key ${JSON.stringify(key)}; expected "family-step" with step 1..12`,
       );
     }
-    pins.set(key, parseOrThrow(value, `pin ${key}`));
+    pins.set(key, parseOrThrow(value, `pin ${key}`, true));
   }
 
   const specs = familySpecs(resolved, seedOklch);
@@ -630,6 +856,8 @@ export function buildSystem(config: SystemConfig): ColorSystem {
       cusp,
       collisions: detectCollisions(resolved, specs, modes.light, seedOklch),
       seedOklch,
+      categorical: categoricalFor(
+        seedOklch.c < ACHROMATIC_CHROMA ? undefined : specs.primary.hue),
     },
   };
 }
@@ -659,6 +887,7 @@ function base64UrlDecode(text: string): string {
 
 /** Encode a config as a reproduce code: `cse1.` + base64url(versioned JSON). */
 export function encodeConfig(config: SystemConfig): string {
+  validateSystemConfig(config);
   return CODE_PREFIX + base64UrlEncode(JSON.stringify({ v: 1, config }));
 }
 
@@ -674,11 +903,13 @@ export function decodeConfig(code: string): SystemConfig {
   if (record.v !== 1 || typeof record.config !== 'object' || record.config === null) {
     throw new Error('Invalid reproduce code: unsupported version or missing config');
   }
-  const config = record.config as SystemConfig;
-  if (typeof config.seed !== 'string') {
-    throw new Error('Invalid reproduce code: config.seed must be a string');
+  try {
+    return validateSystemConfig(record.config);
+  } catch (error) {
+    throw new Error(
+      `Invalid reproduce code: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-  return config;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,7 @@
-import type { ColorSystem, FamilyName, ModeKey, StepColor } from './types.js';
+import { categoricalPalette } from '@cse/core';
+import type {
+  CategoricalPalette, ColorSystem, FamilyName, ModeKey, StepColor,
+} from './types.js';
 import { FAMILIES } from './types.js';
 
 export function step(system: ColorSystem, mode: ModeKey, family: FamilyName, n: number): StepColor {
@@ -11,8 +14,24 @@ export const hex = (s: ColorSystem, m: ModeKey, f: FamilyName, n: number): strin
 
 export function hexToRgb01(value: string): [number, number, number] {
   const h = value.replace('#', '');
-  if (!/^[0-9a-fA-F]{6}$/.test(h)) throw new Error(`Expected #rrggbb hex, got "${value}"`);
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
+  if (!/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(h)) {
+    throw new Error(`Expected #rrggbb or #rrggbbaa hex, got "${value}"`);
+  }
+  const rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  if (h.length === 8) {
+    // Alpha hex (e.g. an alpha pin): composite over white for the
+    // luminance/component consumers of this helper; the hex value itself
+    // is passed through untouched wherever the token is emitted.
+    const alpha = parseInt(h.slice(6, 8), 16) / 255;
+    return rgb.map((c) => c * alpha + (1 - alpha)) as [number, number, number];
+  }
+  return rgb as [number, number, number];
+}
+
+/** Alpha byte of an 8-digit hex, 1 for opaque hex. */
+export function hexAlpha(value: string): number {
+  const h = value.replace('#', '');
+  return h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
 }
 /** WCAG 2.2 relative luminance (research-notes §2), for on-color / light-dark picks only. */
 export function luminance(value: string): number {
@@ -26,8 +45,32 @@ export function onHex(s: ColorSystem, m: ModeKey, f: FamilyName, n = 9): string 
   const ratio = (l: number) => (Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05);
   return ratio(1) >= ratio(0) ? '#ffffff' : '#000000';
 }
-export const oklchCss = (s: StepColor): string =>
-  `oklch(${s.oklch.l.toFixed(4)} ${s.oklch.c.toFixed(4)} ${s.oklch.h.toFixed(2)})`;
+export const oklchCss = (s: StepColor): string => {
+  const base = `oklch(${s.oklch.l.toFixed(4)} ${s.oklch.c.toFixed(4)} ${s.oklch.h.toFixed(2)}`;
+  return s.oklch.alpha !== undefined && s.oklch.alpha < 1
+    ? `${base} / ${s.oklch.alpha.toFixed(4)})`
+    : `${base})`;
+};
+
+export const oklchValueCss = (c: { l: number; c: number; h: number }): string =>
+  `oklch(${c.l.toFixed(4)} ${c.c.toFixed(4)} ${c.h.toFixed(2)})`;
+
+/**
+ * Categorical chart palette for a mode: the solver's CVD-checked series
+ * when present, otherwise generated from the primary solid hue so
+ * hand-built systems still export honest chart colors.
+ */
+export function categorical(s: ColorSystem, m: ModeKey): CategoricalPalette {
+  const mode = m.startsWith('dark') ? 'dark' : 'light';
+  const fromMeta = s.meta?.categorical?.[mode];
+  if (fromMeta && fromMeta.colors.length > 0) return fromMeta;
+  const primary = step(s, m, 'primary', 9).oklch;
+  return categoricalPalette({
+    count: 8,
+    mode,
+    seedHue: primary.c < 0.02 ? undefined : primary.h,
+  }) as CategoricalPalette;
+}
 export const round = (n: number, dp = 4): number => Math.round(n * 10 ** dp) / 10 ** dp;
 export const jsonFile = (filename: string, value: unknown): { filename: string; content: string; mime: string } =>
   ({ filename, content: `${JSON.stringify(value, null, 2)}\n`, mime: 'application/json' });

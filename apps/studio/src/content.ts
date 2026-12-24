@@ -49,7 +49,7 @@ export const LAWS: Law[] = [
     confidence: 'law',
     body: 'OKLCH can name colors no sRGB screen can show. CSS Color 4 gamut mapping holds lightness and hue and reduces chroma (with a just-noticeable-difference clip acceptance), so the rendered color is duller than the authored one outside gamut.',
     implication:
-      'The inspector names each step sRGB, Display P3 only, or Outside sRGB (with a strip marker only when a step falls outside your target gamut), and the hex shown is the gamut-mapped value a screen actually renders.',
+      'The inspector names each step sRGB, Display P3 only, or Outside Display P3 (with a strip marker only when a step falls outside your target gamut), and the hex shown is the gamut-mapped value a screen actually renders.',
   },
   {
     title: 'Meaning must never ride on color alone',

@@ -9,10 +9,23 @@ export interface StepColor {
   step: number; role: string; oklch: Oklch; hex: string;
   inSrgb: boolean; inDisplayP3: boolean; onHex?: string;
 }
+export interface ChartColor { index: number; oklch: Oklch; hex: string }
+export interface CategoricalPalette {
+  colors: ChartColor[];
+  mode: 'light' | 'dark';
+  separation: {
+    minDeltaE: number; minCvdDeltaE: number;
+    byCvd: Record<'protan' | 'deutan' | 'tritan', number>;
+    threshold: number; passes: boolean;
+  };
+}
 export interface ColorSystem {
   config: { seed: string };
   modes: Record<ModeKey, Record<FamilyName, StepColor[]>>;
-  meta: object;
+  meta: {
+    categorical?: { light: CategoricalPalette; dark: CategoricalPalette };
+    [key: string]: unknown;
+  };
 }
 export interface ExportFile { filename: string; content: string; mime: string }
 export interface Adapter {

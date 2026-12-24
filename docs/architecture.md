@@ -107,12 +107,16 @@ interface Diagnostic { id:string; severity:'error'|'warning'|'info';
   fix?: { description:string; patch: Partial<SystemConfig> } }
 ```
 
-Default contracts (per family, per mode): step11 on steps 1,2 (4.5);
-step12 on steps 1..5 (4.5); step8 border on steps 1,2 (3.0 non-text);
-on-solid on steps 9,10 (4.5); neutral step11/12 additionally on every family
-step 3 (soft tint surface text). Disabled token (neutral step8 text on step3)
-is a legibility contract: below 3.0 = warning only, never fail (WCAG inactive
-exemption). No numeric health score anywhere.
+Default contracts (per family): step11 on steps 1,2; step12 on steps 1..5;
+step8 border on steps 1,2 (non-text); on-solid on steps 9,10; neutral
+step11/12 additionally on every family step 3 (soft tint surface text).
+Normal modes are WCAG AA (text/on-solid 4.5, non-text 3.0); high-contrast
+modes are AAA-grade (text 7.0, non-text and large-text on-solid 4.5 — a
+mid-lightness solid cannot reach 7:1 against any label). Disabled token
+(neutral step8 text on step3) is a legibility contract: below threshold =
+warning only, never fail (WCAG inactive exemption). 208 contracts, 416
+pairs. No numeric health score anywhere. Fix patches are verified by
+rebuild before being suggested; unverified patches are withdrawn.
 
 Also: CVD confusion (semantic solids pairwise simulated deltaEOK), gamut
 honesty (badge vs rendered hex round-trip), collision diagnostics, pin/lock
@@ -124,8 +128,8 @@ invariance (pins present exactly; locked family seed hue preserved).
 interface ExportFile { filename:string; content:string; mime:string }
 interface Adapter { id:string; label:string; honesty:string;
   export(system): ExportFile[] }
-adapters: Adapter[]  // css, tailwind, mui, dtcg (+resolver), json, material,
-                     // fluent, primer, atlassian, apple, compose, figma
+adapters: Adapter[]  // css, tailwind, mui, dtcg (+resolver), json, dataviz,
+                     // material, fluent, primer, atlassian, apple, compose, figma
 diffSystems(a,b): { changed: TokenChange[]; summary:string }
 ```
 
@@ -137,9 +141,10 @@ DTCG: structured color objects + alias references + resolver file.
 
 ## cli
 
-`cse build --seed <color> [--config file.json] --out <dir> [--adapter id,...]`
-`cse check --seed <color> [--config file.json] [--json]`
-Exit codes: 0 gates pass (warnings allowed, printed), 1 gate fail, 2 usage/IO error.
+`cse build --seed <color> [--config file.json] --out <dir> [--adapter id,...] [--force] [--fail-on-warn]`
+`cse check --seed <color> [--config file.json] [--json] [--fail-on-warn]`
+Exit codes: 0 gates pass (warnings allowed unless --fail-on-warn), 1 gate
+fail, 2 usage/IO error. build writes nothing on gate fail unless --force.
 
 ## studio
 
