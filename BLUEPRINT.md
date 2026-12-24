@@ -1,8 +1,19 @@
 # Color System Engine — Global Project Blueprint
 
 Status: Research + architecture proposal, 2026-12-24, revised same day after verifying
-a second AI's review (5 corrections adopted, see git-less note in section 8). Founder
-decision pending on scope, name timing and license.
+a second AI's review (5 corrections adopted, see git-less note in section 8).
+**Superseded in part (same day):** the complete research round
+(`docs/color-research-final-report.md`, sources in its §13,
+contradictions/UNKNOWN in §12) and the implementation round that
+followed it override this blueprint wherever they conflict — notably
+structure (single package `lib/` + `src/`, not separate packages),
+contract counts (260 contracts / 520 pair results), semantic anchors
+(reserved zones, ±5° proximity nudge — not frozen), HC gating (AAA
+text/non-text, on-solid large-text 4.5), and categorical data-viz
+(shipped, default 7; sequential/diverging not provided). This file is
+kept as the proposal record; current truth lives in README +
+docs/architecture.md + docs/packages.md. Founder decision pending on
+name timing and license (scope A was chosen and built).
 Source input: Altaf's "Color System Studio" artifact (one seed -> 8 families x 12 steps,
 health/fixes, color units, geometry, MUI colors.json-first export).
 
@@ -92,9 +103,12 @@ for every major platform/library -> studio UI on top of the same engine.**
     diff report between system versions ("what changed and which pairs broke").
 
 ### Product / engineering
-13. Engine first, UI second: `@scope/color-core` (zero-dependency TS), solver,
-    validators, adapters as separate packages; studio web app, CLI (`color check`,
-    `color build`), Figma plugin later. Same engine everywhere = one source of truth.
+13. Engine first, UI second: zero-dependency TS core, solver, validator,
+    adapters, CLI. (Originally proposed as separate `@scope/*` packages;
+    superseded 2026-12-24 by evidence — Radix/Leonardo/MCU/Primer/Spectrum
+    all ship single-package engines — now one package: `lib/` engine with
+    subpath exports + `src/` studio, CLI bin `cse`. Figma plugin later.
+    Same engine everywhere = one source of truth.)
 14. Verification: golden vectors from CSS Color 4 spec examples, property tests
     (10k random seeds: monotonic L, contrast guarantees, gamut honesty, lock invariance,
     round-trip deltaE), export snapshot tests, visual regression of preview surfaces.
@@ -110,7 +124,7 @@ inputs            seeds[] + locks + constraints (contrast targets, gamut target,
                   modes, density, platform targets, meaning pack)
    |
 core engine       canonical OKLCH model, exact conversions, gamut mapping (CSS Color 4),
-                  hue-aware ramp solver, contrast solver (WCAG 2.2 exact, APCA exact),
+                  hue-aware ramp solver, contrast solver (WCAG 2.2 exact; APCA excluded, see gap 2),
                   CVD simulation (Brettel/Machado), deltaEOK
    |
 system builder    families -> role scales -> semantic tokens -> component tokens
@@ -150,8 +164,10 @@ surfaces          Studio web app (create/see/health/understand/export),
 ## 6. Phases
 
 Phase 0 (decision): name, license, repo, scope (engine+studio vs studio only).
-Phase 1 (core proof): monorepo packages core (zero-dependency TypeScript), solver,
-  validator, adapters, cli, studio. Exact color math + hue-aware ramp (per-hue gamut
+Phase 1 (core proof): single package — `lib/` engine modules core
+  (zero-dependency TypeScript), solver, validator, adapters, cli +
+  `src/` studio (structure migrated 2026-12-24 from the first 6-part
+  monorepo; see docs/architecture.md). Exact color math + hue-aware ramp (per-hue gamut
   cusp found, chroma bell normalized to that cusp) + contrast solver + validator.
   Property tests: 1,000 random seeds per PR, 10,000 nightly. Golden vectors.
   No UI polish before proof.
@@ -174,6 +190,16 @@ Phase 5 (adoption): open-source release, RFC process, benchmark page vs Leonardo
 - Docs let a new team generate, validate and ship a system without asking us.
 - Honest limit: adoption by Apple/Microsoft/Meta/GitHub/Atlassian is their decision;
   our claim is compatibility + proof, never "they will follow this".
+
+## 9. Sources
+
+This blueprint originally carried no URLs (audit finding, 2026-12-24).
+Its claims are now backed — or corrected — by: `docs/research-notes.md`
+(formulas/constants with primary sources), `docs/research-premium.md`
+(standards status + big-company systems), `docs/color-science-spec.md`,
+and `docs/color-research-final-report.md` §13 (full source list) / §12
+(contradictions + UNKNOWN). Where a blueprint claim has no source in
+those files, treat it as proposal opinion, not evidence.
 
 ## 8. Decisions needed from Founder
 

@@ -7,6 +7,16 @@
 > **Padhne ka tareeka:** har section ke end me checklist hai —
 > `[x] DONE` = is doc me cover + source diya, `[ ] UNKNOWN` = pakka jawab
 > nahi mila, reason saath me likha hai. UNKNOWN ko guess se nahi bhara gaya.
+>
+> **Update (2026-12-24 implementation round, fix #10):** ye spec usi din
+> ke research ka record hai; jahan ye `docs/color-research-final-report.md`
+> se takraye, final report jeet-ta hai. Structure ab single package hai
+> (`lib/` + `src/`, ek `package.json`, `packages/*`/`@cse/*` purana
+> naam hai). Current numbers: **260 contracts, 520 pair results, 13
+> adapters** (test count `npm test` se verify karo, yahan hardcode nahi).
+> §11 audit aur §12/§13 ke kai items usi din ke fix round me band ho
+> gaye — har jagah "Resolution" note laga hai; purane numbers sirf
+> historical record ke roop me rakhe hain, current claim nahi hain.
 
 ## 0. Sach ka rule (evidence rule)
 
@@ -248,10 +258,16 @@ Source: https://www.w3.org/TR/css-color-4/
 
 ### 4.5 Alpha compositing
 ```
-out = α·fg + (1−α)·bg     (linear light me sahi; encoded me browser ka purana vyavhaar)
+out = α·fg + (1−α)·bg     (Porter-Duff source-over; formula space-neutral hai)
 ```
 Example: 50% black over white — encoded average = 0.5 (`#808080`),
 linear composite encode karne par = 0.735 (`#BCBCBC` ke paas).
+**Correction (final report §12/audit):** "linear sahi, encoded purana
+vyavhaar" galat tha. Porter-Duff space-neutral hai — jis space me values
+hain, usi me sahi hai; result space ke hisaab se badalta hai. Browser
+gamma-encoded sRGB me composite karta hai, isliye engine bhi wahi karta
+hai (`compositeOver`); ye ek documented choice hai, correctness claim
+nahi.
 **Seekh:** alpha token ka contrast bg ke bina bola hi nahi ja sakta;
 validator composited color par measure karega, alpha value par nahi.
 
@@ -349,8 +365,15 @@ Guarantee sirf un pairs par hai jo declare kiye gaye hain. "Sab × sab"
 cross-product bewajah hai aur jhooti guarantee deta hai. Har role contract
 batata hai: foreground token, background token, min ratio, kind
 (text/large/non-text/legibility), modes, state.
-Current system: **104 contracts × 4 modes = 416 pair results**
-(§11 me audit). Scratch numbers §12 me hain.
+Current system (2026-12-24 fix round ke baad): **260 contracts, 520
+pair results** — 130 contracts per mode group (normal/HC) × 2 groups,
+har contract apne 2 modes me check hota hai. Isme step11-on-own-3,
+focus ring (primary-8 on neutral 1/2 + primary 3), placeholder
+(neutral-11 on neutral 1/3, exempt nahi), aur decorative border
+advisory floors (step6/7, warning-only) shaamil hain. HC: text 7.0,
+non-text 4.5, on-solid large-text 4.5 (mid-lightness solid kisi label
+ke against 7:1 nahi de sakta). Purana 104/416 number §11 me historical
+audit ke roop me hai. Scratch numbers §12 me hain.
 
 ### 6.3 Not-color-alone contract
 - Error = red border + icon + text message. Sirf red border fail hai (1.4.1).
@@ -415,7 +438,7 @@ https://github.com/DaltonLens/DaltonLens-Python (MIT reference implementation)
 ### 7.4 Data-viz palette rules
 | Palette type | Kab | Niyam |
 |---|---|---|
-| Categorical (qualitative) | Alag-alag groups, koi order nahi | Max **5–7** rang ek chart me (Atlassian 5–6 kehta hai); zyada hon to group/facet/small multiples. Lightness takreeban barabar rakho taaki ek category chillaye nahi. Sequence fixed rakho, har chart me order mat badlo. |
+| Categorical (qualitative) | Alag-alag groups, koi order nahi | Max **5–7** rang ek chart me (Atlassian 5–6 kehta hai); zyada hon to group/facet/small multiples. Engine default **7 series** hai; har mark background ke against ≥3:1, separation/background `passes` flags export me surfaced hote hain (`passes=false` chhupa nahi). Lightness bands (halka farak) CVD-safety ke liye barabar-lightness se behtar hain (final report §8) — "takreeban barabar" wali purani salah superseded hai. Sequence fixed rakho, har chart me order mat badlo. **Sequential/diverging palette engine me provided nahi hai** — rules yahan hain, exact ladder nahi, isliye adapter `notProvided` me saaf kehta hai, invent nahi karta. |
 | Sequential | Low → high order | Lightness **monotonic** hona hi chahiye; single-hue ya perceptually uniform multi-hue (viridis family). Rainbow palette mana — order jhootha dikhta hai, CVD me tootta hai. |
 | Diverging | Meaningful midpoint (zero/target) ke dono taraf | Midpoint neutral (halka gray/cream) aur asli value par anchored; dono arms ke perceptual steps barabar; red–green diverging avoid karo, blue–orange / purple–orange behtar. Midpoint nahi hai to diverging palette galat hai. |
 
@@ -463,7 +486,8 @@ https://www.w3.org/community/reports/design-tokens/CG-FINAL-resolver-20251028/
 - Shape: `palette.primary/secondary/error/warning/info/success`
   har ek `{main, light, dark, contrastText}`; `grey` scale;
   `text {primary, secondary, disabled}`; `background {default, paper}`;
-  `divider`; `action {...}`.
+  `divider`; `action {...}`. Alpha wale hisse (text/action/divider)
+  MUI ke official alpha values se `rgba()` me aate hain.
 - **Founder decision (binding):** hex `colors.json` hi jayega,
   `nativeColor` abhi nahi — jab display-p3 ya external CSS-variable
   colors ki asli zaroorat aaye tabhi. Wide-gamut rang gamut-mapped sRGB
@@ -478,7 +502,10 @@ Source: https://mui.com/material-ui/customization/css-theme-variables/native-col
   se `bg-/text-/border-/ring-` utilities banti hain, variable bhi emit hota hai.
 - Value dusre var ko reference kare to `@theme inline`.
 - Dark/HC: same variable naam, `[data-theme]` selector ke neeche remap —
-  utility class nahi badalti.
+  utility class nahi badalti. Adapter `@custom-variant dark` bhi emit
+  karta hai taaki Tailwind ka `dark:` variant usi `data-theme` switch
+  se bandha rahe. Canonical semantic tokens CSS adapter wale hi hain
+  (`background` = neutral-1, `surface` = neutral-2, …).
 - **UNKNOWN-primary:** official Tailwind docs page is session me direct
   verify nahi hua (secondary sources se shape confirm hai); adapter
   release se pehle official docs se re-check.
@@ -603,15 +630,23 @@ report hoga, assertion kamzor karke chup nahi karaya jayega.
 
 ## 11. Current system audit — correct / partial / wrong
 
-Audit date 2026-12-24. Evidence: `packages/{core,solver,validator,adapters}`,
-`README.md`, `docs/research-notes.md`, `BLUEPRINT.md`. System abhi:
+Audit date 2026-12-24 (historical snapshot — neeche ke numbers us samay
+ke hain, current claim nahi). Evidence us samay: `packages/{core,solver,validator,adapters}`
+(ab `lib/{core,solver,validator,adapters}`), `README.md`,
+`docs/research-notes.md`, `BLUEPRINT.md`. System us samay:
 8 families × 12 steps × 4 modes (light, dark, light-HC, dark-HC),
 104 contracts, 416 pair results, 12 adapters, 98 tests.
+**Resolution (usi din ka implementation round):** current 260 contracts /
+520 pair results / 13 adapters; HC AAA gate, focus+placeholder contracts,
+step11-on-own-3, advisory borders, semantic lightness ladder, text
+bands, categorical default 7 — sab land ho gaye (CHANGELOG dekho).
+Anchor daava bhi theek hua: anchor ±5° tak nudge hota hai, doc ab
+"never moved" nahi kehta.
 
 ### 11.1 CORRECT (evidence ke saath rakho)
 | Decision | Evidence |
 |---|---|
-| OKLCH canonical, hex sirf encoding | `packages/core` zero-dependency, Ottosson/CSS matrices; rendered hex gamut-mapped |
+| OKLCH canonical, hex sirf encoding | `lib/core` (us samay `packages/core`) zero-dependency, Ottosson/CSS matrices; rendered hex gamut-mapped |
 | Per-hue gamut cusp, ek curve sab par copy nahi | solver `findCusp()` L scan karke max chroma dhoondta hai; bell cusp se normalized |
 | Declared pair graph, cross-product nahi | validator `defaultContracts()` = 104 contracts, role jobs se generated |
 | WCAG 2.2 gate, ratio rounding up nahi, margin ke saath repair | solver repair target +0.04; `#767676/#777777` wala sach (§4.3) sambhala gaya |
@@ -623,7 +658,7 @@ Audit date 2026-12-24. Evidence: `packages/{core,solver,validator,adapters}`,
 | Mapping adapters par honesty label, Material = "not HCT" | adapters test honesty label enforce karta hai |
 | MUI hex colors.json, nativeColor nahi | Founder decision ke mutabiq; loss label ke saath |
 | Dark re-authored, invert nahi | per-hue solid L cusp ki taraf, tinted surfaces, text pure white se neeche |
-| Machado severity-1.0, linear RGB, tritan approximate label | `packages/core/src/cvd.ts` + research-notes §3 |
+| Machado severity-1.0, linear RGB, tritan approximate label | `lib/core/cvd.ts` (us samay `packages/core/src/cvd.ts`) + research-notes §3 |
 | Harmony/mood heuristic label | README honest limits me likha hai |
 
 ### 11.2 PARTIAL (aadha sahi, poora karna hai)
@@ -658,6 +693,14 @@ Ye "nahi hai" wali list hi system ki sabse mazboot baat hai.
 ---
 
 ## 12. Top 10 fixes + scratch specification numbers
+
+> **Resolution status (2026-12-24 implementation round):** fix 1 (HC
+> gate), 2 (anchor daava — doc theek, ±5° sach likha), 3 (focus +
+> placeholder contracts), 4 (adjacent ΔEOK ≥0.02 ladder/bell), 6
+> (heuristic labels) aur 7 ka alpha-token hissa (MUI alpha values +
+> composite contrast) land ho gaye. Fix 5 (spec-text golden vectors),
+> 9 (DTCG resolver version re-verify) aur 10 (forced-colors mode) abhi
+> open hain. Neeche ki list historical priority record hai.
 
 ### 12.1 Top 10 fixes (priority order)
 1. **HC gate sach karo:** validator contracts per-mode threshold
@@ -702,8 +745,8 @@ sake; "lagbhag 120" bolna is spec me mana hai.
 | # | Takraav | Faisla / sthiti |
 |---|---|---|
 | C1 | DTCG Resolver `version`: `2025.10` vs `2025-10-01` vs `2025-11-01` (spec table vs prose vs tools) | Abhi `2025.10` emit; schema se re-verify pending (fix #9). UNKNOWN. |
-| C2 | "Semantic anchors never moved" (README/blueprint) vs solver ±5° nudge (code) | Ek galat hai; fix #2. |
-| C3 | HC mode naam vs validator 4.5 gate | Naam aage, gate peeche; fix #1. |
+| C2 | "Semantic anchors never moved" (README/blueprint) vs solver ±5° nudge (code) | **Band (2026-12-24):** daava theek hua — doc ab ±5° nudge sach likhta hai, code waisa hi hai. |
+| C3 | HC mode naam vs validator 4.5 gate | **Band (2026-12-24):** HC contracts text 7.0 / non-text 4.5 gate karte hain; on-solid large-text 4.5 (mid-lightness solid 7:1 de hi nahi sakta). |
 | C4 | Radix contrast targets "APCA-based" (Radix site) vs WCAG legal gate | Dono sach ho sakte hain apni jagah; hamara gate WCAG hi rahega, APCA advisory (§6.4). |
 | C5 | Machado tritan matrices maujood hain vs authors ka tritanopia claim nahi | Matrix hai, daava nahi — output "approximate" label hoga (§7.2). |
 | C6 | WCAG luminance threshold 0.03928 (purana text) vs sRGB 0.04045 | Practical farak nahi; 0.04045 use karo, note rakho (research-notes §2). |

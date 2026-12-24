@@ -1,7 +1,8 @@
 # Contributing
 
-"Color System Engine" is a working title and `@cse` a placeholder
-scope. The project is private and unreleased (0.1.0); these rules are
+"Color System Engine" is a working title. The project is one package
+(`lib/` engine + `src/` studio, no workspaces), private and unreleased
+(0.1.0); these rules are
 written now so the codebase is governable like infrastructure from the
 first public release, not retrofitted later.
 
@@ -25,7 +26,12 @@ first public release, not retrofitted later.
    validator reports that, the solver never overrides a pin or lock.
 4. **One engine.** Studio, CLI and tests call the same solver/validator.
    A fix that only patches a surface is not a fix.
-5. **Attribution stays.** Third-party formulas are implemented from
+5. **Docs move with code.** Counts (contracts, adapters), thresholds
+   and guarantees in README/docs are updated in the same change that
+   moves them; test totals are never hardcoded (they stale) — point at
+   `npm test` instead. Historical research files keep their old
+   numbers only when labelled historical.
+6. **Attribution stays.** Third-party formulas are implemented from
    published sources with citation in code (Ottosson/CSS Color 4,
    Machado et al. 2009, mulberry32). Do not copy third-party code or
    text without a compatible license and its notice.
@@ -54,7 +60,7 @@ first public release, not retrofitted later.
 Changes that need an RFC (a short markdown doc, discussed and recorded
 before implementation):
 
-- New/changed public API in any package, new adapter, new mode/family/
+- New/changed public API in any `lib/` module, new adapter, new mode/family/
   step-role semantics.
 - Any change to a guarantee's scope (pair contracts, thresholds,
   monotonicity, badge semantics) or to standards posture (e.g. adding
@@ -68,8 +74,8 @@ API/guarantee change do not need one.
 
 ## Versioning and deprecation
 
-Semantic Versioning across the workspace (packages version together
-until there is a reason to split):
+Semantic Versioning for the single package (library subpaths version
+together until there is a reason to split):
 
 - **Major**: breaking API change; token rename/removal (a rename is
   breaking, full stop); reproduce-code incompatibility; guarantee-scope
@@ -90,13 +96,16 @@ minor release, remove only in a major. Every release updates
 
 ```bash
 npm install
-npm run build        # packages in dependency order, then studio
-npm test             # vitest: package tests + tests/ property & integration
+npm run build:lib    # library: lib/ -> dist/ (tsc, ESM + .d.ts)
+npm run build        # studio website: src/ -> dist-studio/ (vite)
+npm test             # vitest: lib tests + tests/ property & integration
 npm run lint         # typecheck + no-placeholder grep gate
-npm run studio       # studio dev server
+npm run dev          # studio dev server
 ```
 
-TypeScript strict everywhere; `@cse/core` keeps zero runtime
-dependencies. Before claiming a change works: build, full tests,
+TypeScript strict everywhere; the library (`lib/`) keeps zero runtime
+dependencies — React/Vite stay devDependencies, and `lib/` imports no
+React, no bare packages and no studio code (`node:` only in `lib/cli/`;
+guarded by `tests/structure.test.ts` and the lint gate). Before claiming a change works: build, full tests,
 property suite green, and (for studio changes) the studio built and
 checked — a green build alone is not proof.

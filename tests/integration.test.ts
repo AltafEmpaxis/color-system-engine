@@ -1,9 +1,9 @@
 /**
  * Integration tests (QA, Quinn): export round-trips, the gate-fail proof
  * (broken pin fails, restoring it passes — before/after), and CLI exit
- * codes against the built dist (node packages/cli/dist/main.js).
+ * codes against the built dist (node dist/cli/main.js).
  *
- * CLI tests require `npm run build:packages` first; they fail with that
+ * CLI tests require `npm run build:lib` first; they fail with that
  * instruction rather than skipping silently.
  */
 import { spawnSync } from 'node:child_process';
@@ -12,14 +12,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { adapters, diffSystems } from '@cse/adapters';
-import type { Adapter, ColorSystem as AdapterColorSystem, ExportFile } from '@cse/adapters';
-import { buildSystem, FAMILIES, MODES } from '@cse/solver';
-import type { SystemConfig } from '@cse/solver';
-import { validateSystem } from '@cse/validator';
+import {
+  adapters, categoricalReport, CATEGORICAL_DEFAULT_COUNT, diffSystems,
+} from 'color-system-engine/adapters';
+import { contrastRatio } from 'color-system-engine/core';
+import type { Adapter, ColorSystem as AdapterColorSystem, ExportFile } from 'color-system-engine/adapters';
+import { buildSystem, FAMILIES, MODES } from 'color-system-engine/solver';
+import type { SystemConfig } from 'color-system-engine/solver';
+import { validateSystem } from 'color-system-engine/validator';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CLI_DIST = join(ROOT, 'packages', 'cli', 'dist', 'main.js');
+const CLI_DIST = join(ROOT, 'dist', 'cli', 'main.js');
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 const system = buildSystem({ seed: '#3366FF' });
@@ -113,11 +116,35 @@ describe('export round-trips', () => {
     }
   });
 
-  it('MUI: colors.json shape, hex only, light + dark palettes', () => {
+  it('MUI: colors.json shape, official rgba alpha text/divider/action, hex intentions', () => {
+    // MUI createPalette defaults are alpha tokens, not hex: text/divider/
+    // action are rgba() over the neutral-12 base with official MUI alpha
+    // values (light text .87/.6/.38, dark 1/.7/.5, divider .12, ...).
+    // Intentions/grey/background/common stay hex. This replaces the old
+    // hex-only assertion, which the alpha change invalidated by design.
     const [file] = adapter('mui').export(exportable);
     if (!file) throw new Error('mui adapter exported no files');
     expect(file.filename).toBe('colors.json');
     const parsed = asJson(file.content);
+    const RGBA = /^rgba\((\d+), (\d+), (\d+), ([0-9.]+)\)$/;
+    const MUI_ALPHA = {
+      light: {
+        text: { primary: 0.87, secondary: 0.6, disabled: 0.38 }, divider: 0.12,
+        action: {
+          active: 0.54, hover: 0.04, selected: 0.08, disabled: 0.26,
+          disabledBackground: 0.12, focus: 0.12,
+        },
+        opacity: { hover: 0.04, selected: 0.08, disabled: 0.38, focus: 0.12, activated: 0.12 },
+      },
+      dark: {
+        text: { primary: 1, secondary: 0.7, disabled: 0.5 }, divider: 0.12,
+        action: {
+          active: 1, hover: 0.08, selected: 0.16, disabled: 0.3,
+          disabledBackground: 0.12, focus: 0.12,
+        },
+        opacity: { hover: 0.08, selected: 0.16, disabled: 0.38, focus: 0.12, activated: 0.24 },
+      },
+    } as const;
 
     for (const mode of ['light', 'dark'] as const) {
       const palette = child(child(parsed, mode), 'palette');
@@ -132,17 +159,43 @@ describe('export round-trips', () => {
       for (const key of ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', 'A100', 'A200', 'A400', 'A700']) {
         expect(grey[key], `${mode}.grey.${key}`).toMatch(HEX);
       }
-      for (const key of ['primary', 'secondary', 'disabled']) {
-        expect(child(palette, 'text')[key]).toMatch(HEX);
+      // Alpha tokens: exact official alpha, rgb base = neutral-12.
+      const baseHex = system.modes[mode].neutral[11]?.hex ?? '';
+      const baseRgb = [1, 3, 5].map((i) => parseInt(baseHex.slice(i, i + 2), 16));
+      const expectAlpha = (value: unknown, alpha: number, label: string): void => {
+        const match = RGBA.exec(String(value));
+        expect(match, `${label} must be rgba(), got ${String(value)}`).not.toBeNull();
+        expect([Number(match?.[1]), Number(match?.[2]), Number(match?.[3])], label)
+          .toEqual(baseRgb);
+        expect(Number(match?.[4]), label).toBe(alpha);
+        expect(String(value), label).not.toMatch(HEX);
+      };
+      const alpha = MUI_ALPHA[mode];
+      for (const key of ['primary', 'secondary', 'disabled'] as const) {
+        expectAlpha(child(palette, 'text')[key], alpha.text[key], `${mode}.text.${key}`);
       }
-      for (const key of ['default', 'paper']) {
-        expect(child(palette, 'background')[key]).toMatch(HEX);
+      expectAlpha(palette['divider'], alpha.divider, `${mode}.divider`);
+      const action = child(palette, 'action');
+      for (const key of ['active', 'hover', 'selected', 'disabled', 'disabledBackground', 'focus'] as const) {
+        expectAlpha(action[key], alpha.action[key], `${mode}.action.${key}`);
       }
-      expect(palette['divider']).toMatch(HEX);
+      expect(action['hoverOpacity']).toBe(alpha.opacity.hover);
+      expect(action['selectedOpacity']).toBe(alpha.opacity.selected);
+      expect(action['disabledOpacity']).toBe(alpha.opacity.disabled);
+      expect(action['focusOpacity']).toBe(alpha.opacity.focus);
+      expect(action['activatedOpacity']).toBe(alpha.opacity.activated);
+      // Background: default = neutral-1; paper elevated (white in light,
+      // surface = neutral-2 in dark).
+      const background = child(palette, 'background');
+      expect(String(background['default']).toLowerCase())
+        .toBe(system.modes[mode].neutral[0]?.hex.toLowerCase());
+      expect(String(background['paper']).toLowerCase()).toBe(
+        mode === 'light' ? '#ffffff' : system.modes.dark.neutral[1]?.hex.toLowerCase(),
+      );
       expect(child(palette, 'common')['black']).toMatch(HEX);
       expect(child(palette, 'common')['white']).toMatch(HEX);
       expect(palette['contrastThreshold']).toBe(4.5);
-      // No nativeColor / wide-gamut leakage: hex colors.json only.
+      // No nativeColor / wide-gamut leakage in colors.json.
       expect(file.content).not.toContain('nativeColor');
       expect(file.content).not.toContain('oklch(');
     }
@@ -166,6 +219,135 @@ describe('export round-trips', () => {
     expect(file.content).toContain('[data-theme="dark"]');
     expect(file.content).toContain('[data-theme="light-high-contrast"]');
     expect(file.content).toContain('[data-theme="dark-high-contrast"]');
+  });
+
+  it('Tailwind: @custom-variant dark binds dark: to the data-theme switch', () => {
+    const [file] = adapter('tailwind').export(exportable);
+    if (!file) throw new Error('tailwind adapter exported no files');
+    expect(file.content).toContain(
+      '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));',
+    );
+    expect(file.content).toContain('@theme {');
+    expect(file.content).toContain(':root[data-theme="dark"]');
+  });
+
+  it('surface = neutral-2 consistently across adapters (background = neutral-1)', () => {
+    const n1 = (mode: (typeof MODES)[number]): string =>
+      system.modes[mode].neutral[0]?.hex.toLowerCase() ?? '';
+    const n2 = (mode: (typeof MODES)[number]): string =>
+      system.modes[mode].neutral[1]?.hex.toLowerCase() ?? '';
+    expect(n2('light')).not.toBe(n1('light'));
+
+    // CSS: semantic aliases reference the neutral primitives.
+    const css = fileByName(adapter('css').export(exportable), 'tokens.css').content;
+    expect(css).toMatch(/--color-surface:\s*var\(--color-neutral-2\)/);
+    expect(css).toMatch(/--color-background:\s*var\(--color-neutral-1\)/);
+
+    // Tailwind: semantic values are the neutral-2 color per mode block
+    // (authored OKLCH of neutral step 2, not step 1).
+    const tw = fileByName(adapter('tailwind').export(exportable), 'tailwind-theme.css').content;
+    const surfaceValues = [...tw.matchAll(/--color-surface:\s*oklch\(([0-9.]+) /g)]
+      .map((m) => Number(m[1]));
+    expect(surfaceValues).toEqual(
+      MODES.map((mode) => Number((system.modes[mode].neutral[1]?.oklch.l ?? NaN).toFixed(4))),
+    );
+
+    // DTCG: semantic alias points at the neutral.2 primitive.
+    const semantic = asJson(
+      fileByName(adapter('dtcg').export(exportable), 'tokens/semantic.tokens.json').content,
+    );
+    const semanticGroup = child(child(semantic, 'color'), 'semantic');
+    expect(child(semanticGroup, 'surface')['$value']).toBe('{color.neutral.2}');
+    expect(child(semanticGroup, 'background')['$value']).toBe('{color.neutral.1}');
+
+    // Material: surface/background hex per scheme.
+    const material = asJson(
+      fileByName(adapter('material').export(exportable), 'material-theme.json').content,
+    );
+    for (const mode of MODES) {
+      const scheme = child(child(material, 'schemes'), mode);
+      expect(String(scheme['surface']).toLowerCase(), `material ${mode} surface`).toBe(n2(mode));
+      expect(String(scheme['background']).toLowerCase(), `material ${mode} background`)
+        .toBe(n1(mode));
+    }
+
+    // Figma variables: semantic/surface hex per mode.
+    const figma = asJson(
+      fileByName(adapter('figma').export(exportable), 'figma-variables.json').content,
+    );
+    const collections = figma['collections'] as Json[];
+    const variables = (collections[0]?.['variables'] ?? []) as Json[];
+    const surfaceVar = variables.find((v) => v['name'] === 'semantic/surface');
+    expect(surfaceVar, 'figma semantic/surface variable').toBeDefined();
+    for (const mode of MODES) {
+      const value = child(child(surfaceVar ?? {}, 'valuesByMode'), mode);
+      expect(String(value['hex']).toLowerCase(), `figma ${mode} surface`).toBe(n2(mode));
+    }
+
+    // Compose: val Surface = neutral-2 (light object first, dark second).
+    const kt = fileByName(adapter('compose').export(exportable), 'ColorSystem.kt').content;
+    const composeSurfaces = [...kt.matchAll(/val Surface = Color\(0xFF([0-9A-F]{6})\)/g)]
+      .map((m) => `#${(m[1] ?? '').toLowerCase()}`);
+    expect(composeSurfaces).toEqual(MODES.map((mode) => n2(mode)));
+
+    // Apple: Surface colorset components = neutral-2 sRGB (3 decimals),
+    // distinct from Background = neutral-1.
+    const appleSurface = asJson(fileByName(
+      adapter('apple').export(exportable), 'Surface.colorset/Contents.json',
+    ).content);
+    const appleColors = appleSurface['colors'] as Json[];
+    const components = child(child(appleColors[0] ?? {}, 'color'), 'components');
+    const expected = [1, 3, 5].map(
+      (i) => (parseInt(n2('light').slice(i, i + 2), 16) / 255).toFixed(3),
+    );
+    expect([components['red'], components['green'], components['blue']]).toEqual(expected);
+  });
+
+  it('categorical: default 7 series, passes surfaced, every mark >= 3:1 on background', () => {
+    expect(CATEGORICAL_DEFAULT_COUNT).toBe(7);
+    const report = categoricalReport(exportable);
+    for (const mode of ['light', 'dark'] as const) {
+      const side = report[mode];
+      expect(side.count, `${mode} categorical count`).toBe(7);
+      expect(side.colors).toHaveLength(7);
+      // passes is surfaced as data, consistent with its parts, and a
+      // failing palette carries a warning (never silently exported).
+      expect(typeof side.passes).toBe('boolean');
+      expect(side.passes).toBe(side.separation.passes && side.background.passes);
+      if (!side.passes) expect(side.warnings.length).toBeGreaterThan(0);
+      // Background gate: threshold 3 and every mark independently >= 3:1
+      // on the mode background (neutral-1), measured on rendered hex.
+      expect(side.background.threshold).toBe(3);
+      expect(side.background.hex.toLowerCase())
+        .toBe(system.modes[mode].neutral[0]?.hex.toLowerCase());
+      expect(side.background.passes).toBe(true);
+      for (const color of side.colors) {
+        expect(
+          contrastRatio(color.hex, side.background.hex),
+          `${mode} chart-${color.index} ${color.hex} on ${side.background.hex}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+    // The same report is surfaced in dataviz.json, color-system.json
+    // meta and the CSS chart variables (7 series, no chart-8).
+    const dataviz = asJson(
+      fileByName(adapter('dataviz').export(exportable), 'dataviz.json').content,
+    );
+    for (const mode of ['light', 'dark'] as const) {
+      const side = child(dataviz, mode);
+      expect(side['count'], `dataviz ${mode} count`).toBe(7);
+      expect(side['passes']).toBe(report[mode].passes);
+      expect(child(side, 'background')['passes']).toBe(true);
+    }
+    const plain = asJson(
+      fileByName(adapter('json').export(exportable), 'color-system.json').content,
+    );
+    const metaCategorical = child(child(plain, 'meta'), 'categorical');
+    expect(child(metaCategorical, 'light')['count']).toBe(7);
+    expect(child(metaCategorical, 'dark')['passes']).toBe(report.dark.passes);
+    const css = fileByName(adapter('css').export(exportable), 'tokens.css').content;
+    expect(css).toContain('--color-chart-7:');
+    expect(css).not.toContain('--color-chart-8:');
   });
 
   it('diffSystems: identical systems diff to zero; a new seed diffs', () => {
@@ -192,6 +374,12 @@ describe('export round-trips', () => {
       for (const f of files) {
         expect(f.filename.length).toBeGreaterThan(0);
         expect(f.content.length, `${a.id}/${f.filename}`).toBeGreaterThan(0);
+        // Every exported JSON file is parse-valid as shipped; no export
+        // leaks NaN/undefined/object stringification.
+        if (f.filename.endsWith('.json')) {
+          expect(() => JSON.parse(f.content), `${a.id}/${f.filename}`).not.toThrow();
+        }
+        expect(f.content, `${a.id}/${f.filename}`).not.toMatch(/NaN|undefined|\[object/);
       }
     }
   });
@@ -226,13 +414,58 @@ describe('gate-fail proof (before / broken / after)', () => {
     expect(after.gates.fail).toBe(0);
     expect(after.gates.pass).toBe(before.gates.pass);
   });
+
+  it('broken focus and placeholder pins fail their named gates; restoring passes', () => {
+    const good: SystemConfig = { seed: '#3366FF' };
+    expect(validateSystem(buildSystem(good)).gates.fail).toBe(0);
+
+    // Focus ring pinned near-white: focus-on-* pairs must fail (the ring
+    // is gated non-text, not advisory), in light modes at minimum.
+    const brokenFocus = validateSystem(
+      buildSystem({ ...good, pins: { 'primary-8': '#FEFEFE' } }),
+    );
+    expect(brokenFocus.gates.fail).toBeGreaterThan(0);
+    const focusFails = brokenFocus.pairs.filter(
+      (p) => p.state === 'focus' && p.status === 'fail',
+    );
+    expect(focusFails.length).toBeGreaterThan(0);
+    expect(focusFails.every((p) => p.foreground === 'primary.8')).toBe(true);
+
+    // Placeholder text pinned near-white: placeholder-on-* pairs must
+    // fail the full text gate.
+    const brokenPlaceholder = validateSystem(
+      buildSystem({ ...good, pins: { 'neutral-11': '#FEFEFE' } }),
+    );
+    expect(brokenPlaceholder.gates.fail).toBeGreaterThan(0);
+    const placeholderFails = brokenPlaceholder.pairs.filter(
+      (p) => p.state === 'placeholder' && p.status === 'fail',
+    );
+    expect(placeholderFails.length).toBeGreaterThan(0);
+    expect(placeholderFails.every((p) => p.kind === 'text')).toBe(true);
+
+    // Advisory decorative borders pinned invisible: warn only, no fail.
+    const brokenAdvisory = validateSystem(
+      buildSystem({ ...good, pins: { 'primary-6': '#FEFEFE', 'primary-7': '#FEFEFE' } }),
+    );
+    expect(brokenAdvisory.pairs.some(
+      (p) => p.kind === 'advisory' && p.status === 'warn',
+    )).toBe(true);
+    expect(brokenAdvisory.gates.fail).toBe(0);
+
+    // Restoring (pins removed) returns every gate to clean.
+    const restored = validateSystem(buildSystem(good));
+    expect(restored.gates.fail).toBe(0);
+    expect(restored.pairs.filter(
+      (p) => (p.state === 'focus' || p.state === 'placeholder') && p.status !== 'pass',
+    )).toEqual([]);
+  });
 });
 
 describe('CLI dist exit codes', () => {
   function runCli(args: string[]): { status: number | null; stdout: string; stderr: string } {
     if (!existsSync(CLI_DIST)) {
       throw new Error(
-        `CLI dist missing at ${CLI_DIST}; run "npm run build:packages" before tests`,
+        `CLI dist missing at ${CLI_DIST}; run "npm run build:lib" before tests`,
       );
     }
     const result = spawnSync(process.execPath, [CLI_DIST, ...args], {

@@ -1,8 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
-const pkg = (n: string) => fileURLToPath(new URL(`./packages/${n}/src/index.ts`, import.meta.url));
+// Tests import the engine by its public package name; the alias points at
+// lib/ source (the built dist/ is exercised by the CLI integration tests).
+const lib = (n: string) => fileURLToPath(new URL(`./lib/${n}/index.ts`, import.meta.url));
 export default defineConfig({
-  resolve: { alias: { '@cse/core': pkg('core'), '@cse/solver': pkg('solver'),
-    '@cse/validator': pkg('validator'), '@cse/adapters': pkg('adapters'), '@cse/cli': pkg('cli') } },
-  test: { include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'], testTimeout: 120000 },
+  resolve: { alias: { 'color-system-engine/core': lib('core'),
+    'color-system-engine/solver': lib('solver'),
+    'color-system-engine/validator': lib('validator'),
+    'color-system-engine/adapters': lib('adapters') } },
+  test: { include: ['lib/**/*.test.ts', 'tests/**/*.test.ts'], testTimeout: 120000 },
 });

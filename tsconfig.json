@@ -1,36 +1,48 @@
 {
-  "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": true,
     "noEmit": true,
     "jsx": "react-jsx",
     "types": [
       "node",
       "vitest/globals"
     ],
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "noUncheckedIndexedAccess": true,
     "paths": {
-      "@cse/core": [
-        "./packages/core/src/index.ts"
+      "color-system-engine": [
+        "./lib/index.ts"
       ],
-      "@cse/solver": [
-        "./packages/solver/src/index.ts"
+      "color-system-engine/core": [
+        "./lib/core/index.ts"
       ],
-      "@cse/validator": [
-        "./packages/validator/src/index.ts"
+      "color-system-engine/solver": [
+        "./lib/solver/index.ts"
       ],
-      "@cse/adapters": [
-        "./packages/adapters/src/index.ts"
+      "color-system-engine/validator": [
+        "./lib/validator/index.ts"
       ],
-      "@cse/cli": [
-        "./packages/cli/src/index.ts"
+      "color-system-engine/adapters": [
+        "./lib/adapters/index.ts"
       ]
-    },
-    "module": "ESNext",
-    "moduleResolution": "bundler"
+    }
   },
   "include": [
-    "packages/*/src",
-    "apps/*/src",
+    "lib",
+    "src",
     "tests",
+    "vite.config.ts",
     "vitest.config.ts"
   ]
 }

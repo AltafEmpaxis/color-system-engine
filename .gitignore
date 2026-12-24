@@ -1,4 +1,5 @@
 node_modules/
 dist/
+dist-studio/
 *.tsbuildinfo
 .DS_Store

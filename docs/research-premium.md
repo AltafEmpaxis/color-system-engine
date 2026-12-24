@@ -28,7 +28,7 @@ Status checked 2026-12-24 against the official pages linked below.
 | Machado et al. CVD simulation (2009) | Peer-reviewed model, severity 1.0 matrices published; tritan endpoint is an approximation the authors themselves restrain | MUST label tritan approximate; NOTE-ONLY as "what a person sees" | https://doi.org/10.1109/TVCG.2009.113 |
 
 Engine stance that follows from the table: WCAG 2.2 ratios gate;
-APCA may be shown as advisory only (and is kept out of `@cse/core`);
+APCA may be shown as advisory only (and is kept out of `lib/core/`);
 CSS Color 5 features are never required by exported CSS; DTCG output
 is labelled a community format, not a W3C standard.
 
@@ -168,8 +168,12 @@ the same direction. NOTE-ONLY narrative, dates are public record.
    silently dropped (section 5: ratio needs a real background).
 5. `parseColor` is strict and covers hsl/lab/lch/`color(display-p3)`
    with CSS clamping (CSS Color 4, MUST).
-6. High-contrast modes use AAA-grade thresholds (text 7, large/non-text
-   4.5) and the `large-text` kind is actually declared (WCAG 2.2).
+6. High-contrast modes use AAA-grade thresholds (text 7, non-text 4.5;
+   on-solid labels gated as large text at 4.5 even in HC, because a
+   mid-lightness solid cannot reach 7:1 against any label — "AAA-grade"
+   must not be read as 7:1 everywhere) and the `large-text` kind is
+   actually declared (WCAG 2.2). Current contract graph: 260 contracts,
+   520 pair results (see docs/packages.md).
 7. Fix patches are verified by rebuild; unverified patches are
    withdrawn instead of suggested (section 3 token-drift lesson).
 8. CLI gates are real: no write on failure without `--force`,

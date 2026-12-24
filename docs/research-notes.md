@@ -98,9 +98,12 @@ D50 -> D65 =
  [ 0.012314001688319899,-0.020507696433477912,  1.3303659366080753   ]]
 ```
 Caveat (spec issue #9607, 2023-11-17): these were computed from rounded Bradford cone
-matrix [[0.8951,0.2664,-0.1614],[-0.7502,1.7135,0.0367],[0.0389,-0.0685,1.0296]], so
-round-trip is inexact at ~1e-4 level. Decision for core: use spec matrices verbatim for
-CSS compatibility; document round-trip tolerance in tests (deltaEOK, not exact equality).
+matrix [[0.8951,0.2664,-0.1614],[-0.7502,1.7135,0.0367],[0.0389,-0.0685,1.0296]].
+Correction (2026-12-24 research round, report §12): the round-trip error
+of the matrices above was computed at ~1.6e-7, not ~1e-4 as this note
+originally claimed — the ~1e-4 figure was wrong. Decision for core: use
+spec matrices verbatim for CSS compatibility; document round-trip
+tolerance in tests (deltaEOK, not exact equality).
 Source: https://github.com/w3c/csswg-drafts/issues/9607
 
 ### 1.6 CIE Lab / LCH (D50 in CSS)
@@ -122,6 +125,17 @@ Sources: https://colr.app/formats/cielab/ ; CSS Color 4 §9.1 (D50 Lab).
 ### 1.7 deltaEOK
 Euclidean distance in OKLab: `sqrt((L1-L2)^2 + (a1-a2)^2 + (b1-b2)^2)`. CSS Color 4 §20.3
 (delta-E OK). JND used by gamut mapping = 0.02 (see 1.8).
+
+### 1.7a Alpha compositing (source-over)
+`out = a*fg + (1-a)*bg` per channel (Porter-Duff source-over). The
+formula is space-neutral: it is correct in whatever space the values
+are expressed, and the result differs by space (50% black over white:
+0.5 in gamma-encoded sRGB, ~0.735 encoded if composited in linear
+light). Neither is "the correct one" in the abstract — browsers
+composite in gamma-encoded sRGB, so the engine does the same
+(`compositeOver`) and contrast is measured on the composited rendered
+color. Earlier wording implying linear compositing is correct and
+encoded is a legacy bug was wrong (report §12/audit).
 
 ### 1.8 Gamut mapping (CSS Color 4 algorithm, as spec'd)
 Hold OKLCH L and H, binary-search C down; accept clipped color when within JND.

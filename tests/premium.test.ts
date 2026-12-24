@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import * as core from '@cse/core';
-import * as solver from '@cse/solver';
-import { buildSystem, decodeConfig, encodeConfig } from '@cse/solver';
-import { defaultContracts, validateSystem } from '@cse/validator';
-import { adapters, diffSystems } from '@cse/adapters';
+import * as core from 'color-system-engine/core';
+import * as solver from 'color-system-engine/solver';
+import { buildSystem, decodeConfig, encodeConfig } from 'color-system-engine/solver';
+import { defaultContracts, validateSystem } from 'color-system-engine/validator';
+import { adapters, diffSystems } from 'color-system-engine/adapters';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const tsx = join(root, 'node_modules', '.bin', 'tsx');
-const cliMain = join(root, 'packages', 'cli', 'src', 'main.ts');
+const cliMain = join(root, 'lib', 'cli', 'main.ts');
 function cli(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     execFile(tsx, ['--tsconfig', join(root, 'tsconfig.json'), cliMain, ...args],
@@ -293,10 +293,14 @@ describe('10 data-viz categorical palette', () => {
     const system = buildSystem({ seed: '#2563eb' }) as unknown as {
       meta: { categorical?: { light: { colors: { hex: string }[] }; dark: { colors: { hex: string }[] } } };
     };
-    expect(system.meta.categorical?.light.colors.length).toBeGreaterThanOrEqual(6);
-    expect(system.meta.categorical?.dark.colors.length).toBe(system.meta.categorical?.light.colors.length);
+    // Default series count is 7 (report section 8: n<=7 passes, n=8 is
+    // the edge) — solver meta and exports must agree on the default.
+    expect(system.meta.categorical?.light.colors.length).toBe(7);
+    expect(system.meta.categorical?.dark.colors.length).toBe(7);
     const css = adapterFile('css', system, 'tokens.css');
     expect(css).toContain('--color-chart-1:');
+    expect(css).toContain('--color-chart-7:');
+    expect(css).not.toContain('--color-chart-8:');
     const dv = adapters.find((x) => x.id === 'dataviz');
     expect(dv).toBeDefined();
     const files = dv?.export(system as never) ?? [];
