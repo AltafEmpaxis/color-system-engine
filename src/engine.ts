@@ -10,8 +10,9 @@ import type {
   CvdType, FamilyName, Gamut, ModeKey, Oklch, StepColor,
 } from 'color-system-engine/core';
 import type {
-  Collision, ColorSystem, Harmony, NeutralTemperature, SystemConfig,
-  SystemLocks,
+  BrandHarmonyKind, BrandRole, BrandSeedAnalysis, BrandSeedFix,
+  BrandSeedInput, BrandSeedIssue, Collision, ColorSystem, Harmony,
+  NeutralTemperature, ProportionSegment, SystemConfig, SystemLocks,
 } from 'color-system-engine/solver';
 import type {
   Diagnostic, PairResult, ValidationResult,
@@ -21,10 +22,11 @@ import type {
 } from 'color-system-engine/adapters';
 
 export type {
-  Adapter, CategoricalReport, Collision, ColorSystem, CvdType,
-  Diagnostic, ExportFile, FamilyName, Harmony, ModeKey,
-  NeutralTemperature, Oklch, PairResult, StepColor, SystemConfig,
-  SystemLocks, ValidationResult,
+  Adapter, BrandHarmonyKind, BrandRole, BrandSeedAnalysis, BrandSeedFix,
+  BrandSeedInput, BrandSeedIssue, CategoricalReport, Collision,
+  ColorSystem, CvdType, Diagnostic, ExportFile, FamilyName, Harmony,
+  ModeKey, NeutralTemperature, Oklch, PairResult, ProportionSegment,
+  StepColor, SystemConfig, SystemLocks, ValidationResult,
 };
 /** Studio name kept for existing imports; canonical name is Gamut. */
 export type GamutTarget = Gamut;

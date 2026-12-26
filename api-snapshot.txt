@@ -46,7 +46,6 @@ export declare const CHART_BACKGROUND_MIN_CONTRAST = 3;
 export declare function step(system: ColorSystem, mode: ModeKey, family: FamilyName, n: number): StepColor;
 export declare const hex: (s: ColorSystem, m: ModeKey, f: FamilyName, n: number) => string;
 export declare function hexToRgb01(value: string): [number, number, number];
-export declare function hexAlpha(value: string): number;
 export declare function luminance(value: string): number;
 export declare function contrastHex(a: string, b: string): number;
 export declare function rgba(value: string, alpha: number): string;
@@ -302,10 +301,92 @@ export declare const FAMILIES: readonly FamilyName[];
 export declare const MODES: readonly ModeKey[];
 ## index.d.ts
 export * from './solver/index.js';
+## solver/brand-seeds.d.ts
+export type BrandRole = 'primary' | 'secondary' | 'accent';
+export type BrandHarmonyKind = 'analogous' | 'complementary' | 'triadic';
+export type SemanticFamily = 'success' | 'warning' | 'danger' | 'info';
+export declare const SEMANTIC_ANCHORS: Record<SemanticFamily, number>;
+export declare const MAX_RECOMMENDED_BRAND_SEEDS = 3;
+export declare const BRAND_ROLE_INFO: Record<BrandRole, {
+label: string;
+job: string;
+maxShareUi: number;
+export declare const BRAND_HARMONY_OFFSETS: Record<BrandHarmonyKind, Record<'secondary' | 'accent', number>>;
+export interface BrandSeedInput {
+role: BrandRole;
+color: string;
+export interface BrandSeedFix {
+action: 'reduce-chroma' | 'shift-hue' | 'darken' | 'lighten' | 'shrink-role' | 'remove-seed' | 'neutral-between' | 'use-dark-label';
+description: string;
+role?: BrandRole;
+color?: string;
+export interface BrandSeedIssue {
+id: string;
+kind: 'count' | 'duplicate-role' | 'missing-primary' | 'hue-clash' | 'close-hues' | 'semantic-clash' | 'contrast' | 'vibration' | 'achromatic';
+severity: 'warning' | 'error';
+roles: BrandRole[];
+message: string;
+measured: Record<string, number>;
+suggestions: BrandSeedFix[];
+export interface ResolvedBrandSeed {
+role: BrandRole;
+input: string;
+hex: string;
+oklch: Oklch;
+hue: number | null;
+chroma: number;
+lightness: number;
+achromatic: boolean;
+contrastOnLight: number;
+contrastOnDark: number;
+whiteLabelContrast: number;
+blackLabelContrast: number;
+bestLabel: 'white' | 'black';
+export interface BrandSeedPair {
+a: BrandRole;
+b: BrandRole;
+deltaH: number | null;
+deltaE: number;
+contrast: number;
+deltaL: number;
+relation: 'near-duplicate' | 'analogous' | 'complementary' | 'triadic' | 'unrelated' | 'achromatic';
+status: 'ok' | 'warning' | 'error';
+export interface ProportionSegment {
+key: 'neutral' | 'support' | 'highlight' | 'primary' | 'secondary' | 'accent';
+label: string;
+percent: number;
+role: BrandRole | 'neutral';
+step: number;
+export interface BrandSeedAnalysis {
+seeds: ResolvedBrandSeed[];
+pairs: BrandSeedPair[];
+issues: BrandSeedIssue[];
+ok: boolean;
+proportion: {
+classic: ProportionSegment[];
+ui: ProportionSegment[];
+neutral: {
+hue: number | null;
+chroma: number;
+lightHex: string;
+darkHex: string;
+description: string;
+semanticNote: string;
+export declare function hueDistance(a: number, b: number): number;
+export declare function suggestBrandSeed(primaryColor: string, role: 'secondary' | 'accent', kind?: BrandHarmonyKind): string;
+export declare function analyzeBrandSeeds(inputs: readonly BrandSeedInput[], options?: {
+lightSurface?: string;
+darkSurface?: string;
+export declare function brandSeedConfigPatch(inputs: readonly BrandSeedInput[]): {
+seed: string;
+familySeeds: Partial<Record<'secondary' | 'accent', string>>;
+neutralTemperature: 'brand';
 ## solver/index.d.ts
 export type { CategoricalPalette } from '../core/index.js';
 export { FAMILIES, MODES } from '../core/index.js';
 export type { FamilyName, ModeKey, StepColor } from '../core/index.js';
+export { BRAND_HARMONY_OFFSETS, BRAND_ROLE_INFO, MAX_RECOMMENDED_BRAND_SEEDS, SEMANTIC_ANCHORS, analyzeBrandSeeds, brandSeedConfigPatch, hueDistance, suggestBrandSeed, } from './brand-seeds.js';
+export type { BrandHarmonyKind, BrandRole, BrandSeedAnalysis, BrandSeedFix, BrandSeedInput, BrandSeedIssue, BrandSeedPair, ProportionSegment, ResolvedBrandSeed, SemanticFamily, } from './brand-seeds.js';
 export type Harmony = 'analogous' | 'complementary' | 'split' | 'triadic' | 'tetradic' | 'mono';
 export type NeutralTemperature = 'cool' | 'warm' | 'brand';
 export interface SystemLocks {
@@ -356,9 +437,7 @@ export declare const STEP_ROLES: readonly string[];
 export declare const TEXT_TARGET_BANDS: Record<ModeKey, {
 step11: readonly [number, number];
 step12: readonly [number, number];
-export type SemanticFamily = 'success' | 'warning' | 'danger' | 'info';
 export declare const SEMANTIC_SOLID_LIGHTNESS: Record<ModeKey, Record<SemanticFamily, number>>;
-export declare const SEMANTIC_ANCHORS: Record<'success' | 'warning' | 'danger' | 'info', number>;
 export declare const ACHROMATIC_CHROMA = 0.02;
 export declare function validateSystemConfig(config: unknown): SystemConfig;
 export declare function buildSystem(config: SystemConfig): ColorSystem;

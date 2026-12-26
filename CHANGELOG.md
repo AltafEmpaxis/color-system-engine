@@ -9,6 +9,25 @@ published yet.
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- Multi-seed brand colors: studio Add More up to the recommended
+  maximum of 3 brand seeds (primary = main action, secondary =
+  support, accent/tertiary = highlight under 10%), with role
+  assignment/swap, harmony-based suggestions (analogous ±30°,
+  complementary 180°, triadic 120°), measured hue-clash /
+  semantic-clash / contrast-conflict checks with computed correction
+  suggestions, 60-30-10 and 80-15-5 proportion previews, brand-tinted
+  neutral from the primary hue, and an info section stating which
+  rules are WCAG law vs design heuristic. Solver exports
+  `analyzeBrandSeeds`, `suggestBrandSeed`, `brandSeedConfigPatch`,
+  `hueDistance`, `BRAND_ROLE_INFO`, `BRAND_HARMONY_OFFSETS` and
+  `MAX_RECOMMENDED_BRAND_SEEDS` (zero-dependency, like the rest of
+  `lib/`); `SEMANTIC_ANCHORS`/`SemanticFamily` moved to
+  `lib/solver/brand-seeds.ts` as their single home, re-exported from
+  the solver entry unchanged. Single-seed flow is unchanged.
+
+
 ### Changed
 
 - Structure: 6-part npm-workspaces monorepo (`packages/*` + `apps/studio`,

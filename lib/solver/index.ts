@@ -51,6 +51,18 @@ import type {
 export type { CategoricalPalette } from '../core/index.js';
 export { FAMILIES, MODES } from '../core/index.js';
 export type { FamilyName, ModeKey, StepColor } from '../core/index.js';
+import { SEMANTIC_ANCHORS } from './brand-seeds.js';
+import type { SemanticFamily } from './brand-seeds.js';
+export {
+  BRAND_HARMONY_OFFSETS, BRAND_ROLE_INFO, MAX_RECOMMENDED_BRAND_SEEDS,
+  SEMANTIC_ANCHORS, analyzeBrandSeeds, brandSeedConfigPatch, hueDistance,
+  suggestBrandSeed,
+} from './brand-seeds.js';
+export type {
+  BrandHarmonyKind, BrandRole, BrandSeedAnalysis, BrandSeedFix,
+  BrandSeedInput, BrandSeedIssue, BrandSeedPair, ProportionSegment,
+  ResolvedBrandSeed, SemanticFamily,
+} from './brand-seeds.js';
 
 export type Harmony =
   | 'analogous' | 'complementary' | 'split' | 'triadic' | 'tetradic' | 'mono';
@@ -148,8 +160,6 @@ export const TEXT_TARGET_BANDS: Record<
   'dark-high-contrast': { step11: [8.5, 11], step12: [15, 18] },
 };
 
-export type SemanticFamily = 'success' | 'warning' | 'danger' | 'info';
-
 /**
  * Semantic solid lightness ladder (report section 8): warning lightest,
  * then success, danger, info, in every mode, so meaning survives hue
@@ -172,11 +182,6 @@ export const SEMANTIC_SOLID_LIGHTNESS: Record<
   'light-high-contrast': { warning: 0.68, success: 0.54, danger: 0.44, info: 0.42 },
   dark: { warning: 0.66, success: 0.52, danger: 0.42, info: 0.40 },
   'dark-high-contrast': { warning: 0.72, success: 0.58, danger: 0.48, info: 0.46 },
-};
-
-/** Reserved semantic hue zones (OKLCH degrees). */
-export const SEMANTIC_ANCHORS: Record<'success' | 'warning' | 'danger' | 'info', number> = {
-  danger: 27, warning: 80, success: 150, info: 217,
 };
 
 const BRAND_FAMILIES: readonly FamilyName[] = ['primary', 'secondary', 'accent'];

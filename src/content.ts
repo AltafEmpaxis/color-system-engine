@@ -86,6 +86,13 @@ export const LAWS: Law[] = [
     implication:
       'Harmony picks candidate hues; collision detection and the pair graph have the final say, and the smallest-change fix never moves a semantic anchor.',
   },
+  {
+    title: 'Brand seeds: maximum three, each with a job',
+    confidence: 'heuristic',
+    body: 'Primary carries the main action, secondary supports, accent/tertiary highlights under 10% of the surface (about 5% in UI, where proportion usually measures 80-15-5 rather than the classic 60-30-10). Harmony angles propose extra hues — analogous ±30°, complementary 180°, triadic 120° — but hue clash (ΔH ≤ 15° and ΔEOK ≤ 0.14), semantic-zone collision and WCAG contrast have the final say. Neutral is a low-chroma tinted grey from the primary hue; error/warning/info/success are semantic families, never brand roles.',
+    implication:
+      'Create has Add More up to 3 brand seeds with role assignment, measured clash/contrast checks, computed corrections and 60-30-10 / 80-15-5 proportion previews. A 4th seed stops with a warning instead of competing for the highlight budget.',
+  },
 ];
 
 export interface SystemRow {

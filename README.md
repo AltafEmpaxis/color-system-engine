@@ -17,9 +17,16 @@ and the CLI are surfaces on that engine, not separate implementations.
 
 ## What it does
 
-- **Input:** a primary seed (hex or `oklch()`), optional locked extra
-  family seeds, harmony, neutral temperature, energy (chroma budget),
-  gamut target, exact pins, and locks.
+- **Input:** one to three brand seeds (hex or `oklch()`) — primary
+  (main action), secondary (support), accent/tertiary (highlight under
+  10% of the surface) — plus harmony, neutral temperature, energy
+  (chroma budget), gamut target, exact pins, and locks. The studio's
+  Add More stops at the recommended maximum of 3 with a warning;
+  `analyzeBrandSeeds` (solver) reports hue clash (ΔH ≤ 15° and
+  ΔEOK ≤ 0.14), semantic-zone collision, contrast conflicts and
+  60-30-10 / 80-15-5 proportion with measured numbers and computed
+  corrections. Neutral is a low-chroma tinted grey from the primary
+  hue; success/warning/danger/info stay semantic, never brand roles.
 - **Solve:** 8 families (primary, secondary, accent, neutral, success,
   warning, danger, info) × 12 role steps (1–2 background, 3–5 component,
   6–8 border, 9–10 solid, 11–12 text) × 4 modes (light, dark,

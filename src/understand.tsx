@@ -15,7 +15,7 @@ function ConfidenceBadge({ confidence }: { confidence: Confidence }) {
 }
 
 const GROUPS = [
-  { id: 'understand-laws', title: '10 laws, each labeled by confidence', meta: '10 laws' },
+  { id: 'understand-laws', title: '11 laws, each labeled by confidence', meta: '11 laws' },
   { id: 'understand-systems', title: 'How the big systems do it — and our stance', meta: '8 systems' },
   { id: 'understand-decisions', title: 'Decision framework', meta: '6 steps' },
   { id: 'understand-standards', title: 'Standards status, stated plainly', meta: '5 standards' },

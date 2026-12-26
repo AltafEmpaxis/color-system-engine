@@ -20,6 +20,7 @@ import { buildHash, parseHash } from './deep-link';
 import { pushStep, redoStep, undoStep } from './history';
 import { downloadPaletteImage } from './palette-image';
 import { parseSliderText } from './slider-input';
+import { BrandSeedsPanel } from './brand-seeds';
 import { PaletteGrid, ProductPreview } from './preview';
 import { Understand } from './understand';
 import { ChevronIcon, LockToggle, Segmented, StatusIcon, downloadFile, useCopy } from './ui';
@@ -979,9 +980,10 @@ export default function App() {
       <main className="studio-main">
         <div className="intro">
           <p className="eyebrow">Color System Studio</p>
-          <h1>One seed in. A verified color system out.</h1>
+          <h1>One to three brand seeds in. A verified color system out.</h1>
           <p className="intro-lede">
-            Set a seed, see the system, check health, export it.
+            Set a seed — Add More for secondary/accent brand seeds —
+            see the system, check health, export it.
             This page wears your system.
           </p>
         </div>
@@ -1047,6 +1049,21 @@ export default function App() {
                 </p>
               )}
             </div>
+
+            <BrandSeedsPanel
+              config={config}
+              system={built.system}
+              mode={mode}
+              seedLocked={Boolean(locks.seed)}
+              neutralLocked={Boolean(locks.neutralTemperature)}
+              onCommit={(patch, primarySeedText) => {
+                if (primarySeedText !== undefined) {
+                  setSeedText(primarySeedText);
+                  setSeedError('');
+                }
+                commit({ ...configRef.current, ...patch });
+              }}
+            />
 
             <div className="create-rail">
               <div className="live-strip" aria-label="Live palette">
@@ -1186,6 +1203,9 @@ export default function App() {
                 </div>
                 <p className="field-hint harmony-hint">
                   {harmonyHint}
+                  {config.familySeeds?.secondary || config.familySeeds?.accent
+                    ? ' Explicit brand seeds above override harmony for their role.'
+                    : ''}
                   {locks.harmony ? ' Locked: unlock to change harmony.' : ''}
                 </p>
               </div>
