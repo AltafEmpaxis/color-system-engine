@@ -1,0 +1,414 @@
+## cli
+cse build
+cse check
+## adapters/core-adapters.d.ts
+export declare const cssAdapter: Adapter;
+export declare const tailwindAdapter: Adapter;
+export declare const datavizAdapter: Adapter;
+export declare const muiAdapter: Adapter;
+export declare const dtcgAdapter: Adapter;
+export declare const jsonAdapter: Adapter;
+## adapters/diff.d.ts
+export interface TokenChange {
+token: string;
+mode: ModeKey;
+family?: FamilyName;
+step?: number;
+layer?: 'primitive' | 'semantic' | 'chart';
+change: 'changed' | 'added' | 'removed';
+before: string | null;
+after: string | null;
+deltaEOK: number | null;
+oklchBefore?: Oklch;
+oklchAfter?: Oklch;
+export declare function diffSystems(a: ColorSystem, b: ColorSystem): {
+changed: TokenChange[];
+summary: string;
+## adapters/index.d.ts
+export declare const adapters: Adapter[];
+export { cssAdapter, tailwindAdapter, muiAdapter, dtcgAdapter, jsonAdapter, datavizAdapter, materialAdapter, fluentAdapter, primerAdapter, atlassianAdapter, appleAdapter, composeAdapter, figmaAdapter, };
+export { diffSystems, type TokenChange } from './diff.js';
+export type { Adapter, AdapterSystemConfig, CategoricalPalette, CategoricalReport, ChartColor, ColorSystem, ExportFile, FamilyName, ModeKey, Oklch, StepColor, } from './types.js';
+export { categorical, categoricalReport, CATEGORICAL_DEFAULT_COUNT, CHART_BACKGROUND_MIN_CONTRAST, COMPONENT_TOKENS, SEMANTIC_TOKENS, SYSTEM_VERSION, type ComponentToken, type SemanticToken, } from './shared.js';
+export { FAMILIES, MODES } from './types.js';
+## adapters/mapping-adapters.d.ts
+export declare const materialAdapter: Adapter;
+export declare const fluentAdapter: Adapter;
+export declare const primerAdapter: Adapter;
+export declare const atlassianAdapter: Adapter;
+export declare const appleAdapter: Adapter;
+export declare const composeAdapter: Adapter;
+export declare const figmaAdapter: Adapter;
+## adapters/shared.d.ts
+export declare const SYSTEM_VERSION = "0.1.0";
+export declare const CATEGORICAL_DEFAULT_COUNT = 7;
+export declare const CHART_BACKGROUND_MIN_CONTRAST = 3;
+export declare function step(system: ColorSystem, mode: ModeKey, family: FamilyName, n: number): StepColor;
+export declare const hex: (s: ColorSystem, m: ModeKey, f: FamilyName, n: number) => string;
+export declare function hexToRgb01(value: string): [number, number, number];
+export declare function hexAlpha(value: string): number;
+export declare function luminance(value: string): number;
+export declare function contrastHex(a: string, b: string): number;
+export declare function rgba(value: string, alpha: number): string;
+export declare function onHex(s: ColorSystem, m: ModeKey, f: FamilyName, n?: number): string;
+export declare const hueCss: (c: Oklch) => string;
+export declare const oklchCss: (s: StepColor) => string;
+export declare const oklchValueCss: (c: Oklch) => string;
+export declare const round: (n: number, dp?: number) => number;
+export declare const jsonFile: (filename: string, value: unknown) => {
+filename: string;
+content: string;
+mime: string;
+export declare const textFile: (filename: string, content: string, mime?: string) => {
+filename: string;
+content: string;
+mime: string;
+export interface SemanticToken {
+name: string;
+family: FamilyName;
+step: number | 'on-solid';
+export declare const SEMANTIC_TOKENS: SemanticToken[];
+export interface ComponentToken {
+name: string;
+alias: string;
+export declare const COMPONENT_TOKENS: ComponentToken[];
+export declare const semanticRef: (t: SemanticToken) => string;
+export declare function semanticHex(s: ColorSystem, m: ModeKey, t: SemanticToken): string;
+export declare function semantic(s: ColorSystem, m: ModeKey): Record<string, string>;
+export declare function categorical(s: ColorSystem, m: ModeKey): CategoricalReport;
+export declare function categoricalReport(s: ColorSystem): {
+light: CategoricalReport;
+dark: CategoricalReport;
+export { FAMILIES };
+## adapters/types.d.ts
+export type { CategoricalPalette, FamilyName, ModeKey, Oklch, StepColor, } from '../core/index.js';
+export type { CategoricalColor as ChartColor } from '../core/index.js';
+export { FAMILIES, MODES } from '../core/index.js';
+export interface CategoricalReport {
+colors: CategoricalColor[];
+mode: 'light' | 'dark';
+count: number;
+source: 'solver' | 'generated';
+separation: CategoricalPalette['separation'] & {
+severity: 'pass' | 'warn' | 'fail';
+background: {
+hex: string;
+minContrast: number;
+threshold: 3;
+passes: boolean;
+failingIndexes: number[];
+passes: boolean;
+warnings: string[];
+export interface AdapterSystemConfig {
+seed: string;
+export interface ColorSystem {
+config: AdapterSystemConfig;
+modes: Record<ModeKey, Record<FamilyName, StepColor[]>>;
+meta: {
+categorical?: {
+light: CategoricalPalette;
+dark: CategoricalPalette;
+export interface ExportFile {
+filename: string;
+content: string;
+mime: string;
+export interface Adapter {
+id: string;
+label: string;
+honesty: string;
+export(system: ColorSystem): ExportFile[];
+## cli/index.d.ts
+export { run } from './main.js';
+## cli/main.d.ts
+export declare function run(argv: string[], io?: {
+out?: (s: string) => void;
+err?: (s: string) => void;
+## core/categorical.d.ts
+export interface CategoricalOptions {
+count?: number;
+seed?: string;
+seedHue?: number;
+mode?: 'light' | 'dark';
+minSeparation?: number;
+export interface CategoricalColor {
+index: number;
+oklch: Oklch;
+hex: string;
+export interface CategoricalPalette {
+colors: CategoricalColor[];
+mode: 'light' | 'dark';
+separation: {
+minDeltaE: number;
+minCvdDeltaE: number;
+byCvd: Record<'protan' | 'deutan' | 'tritan', number>;
+threshold: number;
+passes: boolean;
+export declare function categoricalPalette(options?: CategoricalOptions): CategoricalPalette;
+## core/convert.d.ts
+export declare function clamp01(v: number): number;
+export declare function normalizeHue(h: number): number;
+export declare function gammaToLinearChannel(c: number): number;
+export declare function linearToGammaChannel(c: number): number;
+export declare function gammaToLinear(c: number): number;
+export declare function gammaToLinear(c: Rgb): LinearRgb;
+export declare function linearToGamma(c: number): number;
+export declare function linearToGamma(c: LinearRgb): Rgb;
+export declare function rgbToLinearSrgb(c: Rgb): LinearRgb;
+export declare function linearSrgbToRgb(c: LinearRgb): Rgb;
+export declare function linearSrgbToOklab(c: LinearRgb): Oklab;
+export declare function oklabToLinearSrgb(c: Oklab): LinearRgb;
+export declare const OKLCH_POWERLESS_C = 0.000004;
+export declare const LCH_POWERLESS_C = 0.0015;
+export declare function oklabToOklch(c: Oklab): Oklch;
+export declare function oklchToOklab(c: Oklch): Oklab;
+export declare function oklchToLinearSrgb(c: Oklch): LinearRgb;
+export declare function linearSrgbToOklch(c: LinearRgb): Oklch;
+export declare function rgbToOklch(c: Rgb): Oklch;
+export declare function rgbToOklab(c: Rgb): Oklab;
+export declare function oklchToRgbRaw(c: Oklch): Rgb;
+export declare function oklabToRgbRaw(c: Oklab): Rgb;
+export declare function hexToRgb(hex: string): Rgb;
+export declare function rgbToHex(c: Rgb): string;
+export declare function hexToOklch(hex: string): Oklch;
+export declare function hexToOklab(hex: string): Oklab;
+export declare function linearSrgbToXyz(c: LinearRgb): Xyz;
+export declare function xyzToLinearSrgb(c: Xyz): LinearRgb;
+export declare function linearDisplayP3ToXyz(c: LinearDisplayP3): Xyz;
+export declare function xyzToLinearDisplayP3(c: Xyz): LinearDisplayP3;
+export declare function oklchToXyz(c: Oklch): Xyz;
+export declare function xyzToOklch(c: Xyz): Oklch;
+export declare function oklabToXyz(c: Oklab): Xyz;
+export declare function xyzToOklab(c: Xyz): Oklab;
+export declare function xyzD65ToD50(c: Xyz): Xyz;
+export declare function xyzD50ToD65(c: Xyz): Xyz;
+export declare function xyzD50ToLab(c: Xyz): Lab;
+export declare function labToXyzD50(c: Lab): Xyz;
+export declare function xyzToLab(c: Xyz): Lab;
+export declare function labToXyz(c: Lab): Xyz;
+export declare function labToLch(c: Lab): Lch;
+export declare function lchToLab(c: Lch): Lab;
+export declare function xyzToLch(c: Xyz): Lch;
+export declare function lchToXyz(c: Lch): Xyz;
+export declare function oklchToLab(c: Oklch): Lab;
+export declare function labToOklch(c: Lab): Oklch;
+export declare function oklchToLch(c: Oklch): Lch;
+export declare function lchToOklch(c: Lch): Oklch;
+export declare function displayP3ToLinear(c: DisplayP3): LinearDisplayP3;
+export declare function linearToDisplayP3(c: LinearDisplayP3): DisplayP3;
+export declare function oklchToDisplayP3(c: Oklch): DisplayP3;
+export declare function displayP3ToOklch(c: DisplayP3): Oklch;
+export declare function oklchToLinearDisplayP3(c: Oklch): LinearDisplayP3;
+export declare function rgbToDisplayP3(c: Rgb): DisplayP3;
+export declare function displayP3ToRgbRaw(c: DisplayP3): Rgb;
+export type LinearChannelCubic = readonly [number, number, number, number];
+export declare function oklchLinearChannelCubics(l: number, h: number, gamut: Gamut): [LinearChannelCubic, LinearChannelCubic, LinearChannelCubic];
+export declare function parseColor(input: string): Oklch | null;
+export declare function formatOklch(c: Oklch, digits?: number): string;
+export declare function interpolateOklch(a: Oklch, b: Oklch, t: number): Oklch;
+## core/cvd.d.ts
+export type CvdType = 'protan' | 'deutan' | 'tritan' | 'protanopia' | 'deuteranopia' | 'tritanopia';
+export declare function simulateCvd(color: Oklch | Rgb | string, type: CvdType): Oklch;
+## core/gamut.d.ts
+export declare function inSrgb(color: Oklch | Rgb): boolean;
+export declare function inDisplayP3(color: Oklch | DisplayP3): boolean;
+export declare function oklchToRgb(color: Oklch): Rgb;
+export declare function gamutMappedDisplayP3(color: Oklch): DisplayP3;
+export declare function gamutMapSrgb(color: Oklch): Oklch;
+export declare function gamutMapDisplayP3(color: Oklch): Oklch;
+export declare function oklchToHex(color: Oklch): string;
+export declare function formatHex(color: Oklch | Rgb): string;
+export declare function maxChroma(l: number, h: number, gamut?: Gamut): number;
+export declare function findCusp(hue: number, gamut?: Gamut): Oklch;
+export declare function formatCssColorWithFallback(color: Oklch, digits?: number): readonly [string, string];
+## core/index.d.ts
+export type { DisplayP3, FamilyName, Gamut, Lab, Lch, LinearDisplayP3, LinearRgb, ModeKey, Oklab, Oklch, Rgb, StepColor, Xyz, } from './types.js';
+export { FAMILIES, MODES } from './types.js';
+export { LCH_POWERLESS_C, OKLCH_POWERLESS_C, clamp01, displayP3ToLinear, displayP3ToOklch, displayP3ToRgbRaw, formatOklch, gammaToLinear, gammaToLinearChannel, hexToOklab, hexToOklch, hexToRgb, interpolateOklch, labToLch, labToOklch, labToXyz, labToXyzD50, lchToLab, lchToOklch, lchToXyz, linearDisplayP3ToXyz, linearSrgbToOklab, linearSrgbToOklch, linearSrgbToRgb, linearSrgbToXyz, linearToDisplayP3, linearToGamma, linearToGammaChannel, normalizeHue, oklabToLinearSrgb, oklabToOklch, oklabToRgbRaw, oklabToXyz, oklchToDisplayP3, oklchToLab, oklchToLch, oklchToLinearDisplayP3, oklchToLinearSrgb, oklchToOklab, oklchToRgbRaw, oklchToXyz, parseColor, rgbToDisplayP3, rgbToHex, rgbToLinearSrgb, rgbToOklab, rgbToOklch, xyzD50ToD65, xyzD50ToLab, xyzD65ToD50, xyzToLab, xyzToLch, xyzToLinearDisplayP3, xyzToLinearSrgb, xyzToOklab, xyzToOklch, } from './convert.js';
+export { findCusp, formatCssColorWithFallback, formatHex, gamutMapDisplayP3, gamutMapSrgb, gamutMappedDisplayP3, inDisplayP3, inSrgb, maxChroma, oklchToHex, oklchToRgb, } from './gamut.js';
+export { bestOnColor, compositeOver, contrastRatio, deltaEOK, relativeLuminance, toRenderedRgb, } from './metrics.js';
+export { simulateCvd } from './cvd.js';
+export type { CvdType } from './cvd.js';
+export { hashSeed, mulberry32 } from './random.js';
+export { categoricalPalette } from './categorical.js';
+export type { CategoricalColor, CategoricalOptions, CategoricalPalette, } from './categorical.js';
+## core/metrics.d.ts
+export declare function deltaEOK(a: Oklch | Oklab, b: Oklch | Oklab): number;
+export declare function toRenderedRgb(color: Oklch | Rgb | string): Rgb;
+export declare function relativeLuminance(color: Oklch | Rgb | string): number;
+export declare function contrastRatio(a: Oklch | Rgb | string, b: Oklch | Rgb | string): number;
+export declare function bestOnColor(background: Oklch | Rgb | string): '#000000' | '#FFFFFF';
+export declare function compositeOver(foreground: Oklch | Rgb | string, background: Oklch | Rgb | string): Rgb;
+## core/random.d.ts
+export declare function mulberry32(seed: number): () => number;
+export declare function hashSeed(input: string): number;
+## core/types.d.ts
+export interface Oklch {
+l: number;
+c: number;
+h: number | null;
+alpha?: number;
+export interface Oklab {
+l: number;
+a: number;
+b: number;
+alpha?: number;
+export interface Rgb {
+r: number;
+g: number;
+b: number;
+alpha?: number;
+export interface LinearRgb {
+r: number;
+g: number;
+b: number;
+alpha?: number;
+export interface Xyz {
+x: number;
+y: number;
+z: number;
+alpha?: number;
+export interface Lab {
+l: number;
+a: number;
+b: number;
+alpha?: number;
+export interface Lch {
+l: number;
+c: number;
+h: number | null;
+alpha?: number;
+export interface DisplayP3 {
+r: number;
+g: number;
+b: number;
+alpha?: number;
+export interface LinearDisplayP3 {
+r: number;
+g: number;
+b: number;
+alpha?: number;
+export type Gamut = 'srgb' | 'display-p3';
+export type FamilyName = 'primary' | 'secondary' | 'accent' | 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+export type ModeKey = 'light' | 'dark' | 'light-high-contrast' | 'dark-high-contrast';
+export interface StepColor {
+step: number;
+role: string;
+oklch: Oklch;
+hex: string;
+inSrgb: boolean;
+inDisplayP3: boolean;
+onHex?: string;
+export declare const FAMILIES: readonly FamilyName[];
+export declare const MODES: readonly ModeKey[];
+## index.d.ts
+export * from './solver/index.js';
+## solver/index.d.ts
+export type { CategoricalPalette } from '../core/index.js';
+export { FAMILIES, MODES } from '../core/index.js';
+export type { FamilyName, ModeKey, StepColor } from '../core/index.js';
+export type Harmony = 'analogous' | 'complementary' | 'split' | 'triadic' | 'tetradic' | 'mono';
+export type NeutralTemperature = 'cool' | 'warm' | 'brand';
+export interface SystemLocks {
+seed?: boolean;
+harmony?: boolean;
+neutralTemperature?: boolean;
+energy?: boolean;
+export interface SystemConfig {
+seed: string;
+familySeeds?: Partial<Record<FamilyName, string>>;
+harmony?: Harmony;
+neutralTemperature?: NeutralTemperature;
+energy?: number;
+gamut?: Gamut;
+pins?: Record<string, string>;
+locks?: SystemLocks;
+export interface ResolvedConfig {
+seed: string;
+familySeeds: Partial<Record<FamilyName, string>>;
+harmony: Harmony;
+neutralTemperature: NeutralTemperature;
+energy: number;
+gamut: Gamut;
+pins: Record<string, string>;
+locks: SystemLocks;
+export interface Collision {
+brand: FamilyName;
+semantic: FamilyName;
+deltaH: number;
+deltaE: number;
+fix: {
+description: string;
+patch: Partial<SystemConfig>;
+export interface ColorSystem {
+config: ResolvedConfig;
+modes: Record<ModeKey, Record<FamilyName, StepColor[]>>;
+meta: {
+cusp: Record<FamilyName, {
+l: number;
+c: number;
+h: number;
+collisions: Collision[];
+seedOklch: Oklch;
+categorical: {
+light: CategoricalPalette;
+dark: CategoricalPalette;
+export declare const STEP_ROLES: readonly string[];
+export declare const TEXT_TARGET_BANDS: Record<ModeKey, {
+step11: readonly [number, number];
+step12: readonly [number, number];
+export type SemanticFamily = 'success' | 'warning' | 'danger' | 'info';
+export declare const SEMANTIC_SOLID_LIGHTNESS: Record<ModeKey, Record<SemanticFamily, number>>;
+export declare const SEMANTIC_ANCHORS: Record<'success' | 'warning' | 'danger' | 'info', number>;
+export declare const ACHROMATIC_CHROMA = 0.02;
+export declare function validateSystemConfig(config: unknown): SystemConfig;
+export declare function buildSystem(config: SystemConfig): ColorSystem;
+export declare function encodeConfig(config: SystemConfig): string;
+export declare function decodeConfig(code: string): SystemConfig;
+export declare function randomConfig(code?: string, locks?: SystemLocks, current?: SystemConfig): {
+config: SystemConfig;
+code: string;
+## validator/index.d.ts
+export type ContractKind = 'text' | 'large-text' | 'non-text' | 'legibility' | 'advisory';
+export interface PairContract {
+id: string;
+foreground: string;
+background: string;
+minContrast: number;
+kind: ContractKind;
+modes: ModeKey[];
+state?: string;
+export type PairStatus = 'pass' | 'warn' | 'fail';
+export interface PairResult {
+contractId: string;
+mode: ModeKey;
+foreground: string;
+background: string;
+kind: ContractKind;
+state?: string;
+metric: number;
+threshold: number;
+status: PairStatus;
+export interface Diagnostic {
+id: string;
+severity: 'error' | 'warning' | 'info';
+title: string;
+detail: string;
+metric?: number;
+threshold?: number;
+fix?: {
+description: string;
+patch: Partial<SystemConfig>;
+export interface ValidationResult {
+gates: {
+pass: number;
+warn: number;
+fail: number;
+pairs: PairResult[];
+diagnostics: Diagnostic[];
+export interface ValidateOptions {
+contracts?: PairContract[];
+modes?: ModeKey[];
+cvdThreshold?: number;
+verifyFixes?: boolean;
+export declare function defaultContracts(): PairContract[];
+export declare function validateSystem(system: ColorSystem, opts?: ValidateOptions): ValidationResult;

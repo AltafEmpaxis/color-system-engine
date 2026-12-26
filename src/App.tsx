@@ -698,7 +698,7 @@ export default function App() {
   // Counts derive from the data, never literals: contracts are the distinct
   // contract ids behind the pairs; chart tallies come from the report.
   const contractCount = new Set(
-    pairs.map((pair) => pair.contractId ?? pair.id).filter(Boolean)).size;
+    pairs.map((pair) => pair.contractId)).size;
   const chartReports = chart ? [chart.light, chart.dark] : [];
   const chartWarnings = chartReports.reduce(
     (sum, r) => sum + r.warnings.length, 0);
@@ -1328,7 +1328,7 @@ export default function App() {
                       const bg = pairChipColor(pair.background, pair.mode);
                       const status = pairStatus(pair);
                       return (
-                        <li key={`${pair.contractId ?? pair.id ?? index}-${pair.mode ?? ''}`}>
+                        <li key={`${pair.contractId}-${pair.mode}`}>
                           <span className={`pair-status pair-${status}`}>
                             <StatusIcon kind={status === 'fail' ? 'danger' : 'warning'} size={14} />
                             {status === 'fail' ? 'Fail' : 'Warn'}

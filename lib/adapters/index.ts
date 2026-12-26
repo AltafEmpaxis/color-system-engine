@@ -19,7 +19,7 @@ export {
 };
 export { diffSystems, type TokenChange } from './diff.js';
 export type {
-  Adapter, CategoricalPalette, CategoricalReport, ChartColor, ColorSystem,
+  Adapter, AdapterSystemConfig, CategoricalPalette, CategoricalReport, ChartColor, ColorSystem,
   ExportFile, FamilyName, ModeKey, Oklch, StepColor,
 } from './types.js';
 export {
