@@ -16,6 +16,7 @@ import {
   type SystemLocks,
 } from './engine';
 import { DEFAULT_CONFIG, MOOD_PRESETS } from './content';
+import { downloadPaletteImage } from './palette-image';
 import { PaletteGrid, ProductPreview } from './preview';
 import { Understand } from './understand';
 import { ChevronIcon, LockToggle, Segmented, StatusIcon, downloadFile, useCopy } from './ui';
@@ -1474,6 +1475,29 @@ export default function App() {
             </div>
           </div>
           <p className="feedback" aria-live="polite">{copyFeedback || exportFeedback}</p>
+
+          <h3 className="subsection-title">Palette image</h3>
+          <p className="field-hint">
+            One sRGB PNG (2400×1600) for the current mode: all 8 families ×
+            12 steps, each shade with its real token name (family-step),
+            hex, role, and WCAG 2.2 contrast. The ≈50–1000 numbers are a
+            Material-style label mapping only. Display P3 colours convert
+            to sRGB in the image.
+          </p>
+          <button type="button" className="btn btn-secondary"
+            disabled={!built.system}
+            onClick={() => {
+              if (!built.system) return;
+              setExportFeedback('');
+              downloadPaletteImage(built.system, mode, validation.result
+                ? { ...pairCounts, pairs: pairs.length }
+                : null)
+                .then((filename) => setExportFeedback(`Downloaded ${filename}.`))
+                .catch((error: unknown) => setExportFeedback(
+                  `Palette image failed: ${errorMessage(error)}`));
+            }}>
+            Download palette image (PNG)
+          </button>
 
           {!engineStatus.adapters ? (
             <p className="empty-state" role="note">
