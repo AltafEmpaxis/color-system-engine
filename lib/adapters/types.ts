@@ -1,15 +1,10 @@
 // Structural types mirroring docs/architecture.md contracts. The solver's
 // ColorSystem is structurally assignable to this shape, so adapters do not
-// depend on solver internals beyond the published contract.
-/** OKLCH; h is null when powerless (achromatic, CSS `none`). */
-export interface Oklch { l: number; c: number; h: number | null; alpha?: number }
-export type FamilyName = 'primary' | 'secondary' | 'accent' | 'neutral'
-  | 'success' | 'warning' | 'danger' | 'info';
-export type ModeKey = 'light' | 'dark' | 'light-high-contrast' | 'dark-high-contrast';
-export interface StepColor {
-  step: number; role: string; oklch: Oklch; hex: string;
-  inSrgb: boolean; inDisplayP3: boolean; onHex?: string;
-}
+// depend on solver internals beyond the published contract. Canonical
+// family/mode/step types live in core and are re-exported here.
+import type { FamilyName, ModeKey, Oklch, StepColor } from '../core/index.js';
+export type { FamilyName, ModeKey, Oklch, StepColor } from '../core/index.js';
+export { FAMILIES, MODES } from '../core/index.js';
 export interface ChartColor { index: number; oklch: Oklch; hex: string }
 /**
  * Categorical palette as the solver stores it in meta (separation only).
@@ -64,7 +59,3 @@ export interface Adapter {
   id: string; label: string; honesty: string;
   export(system: ColorSystem): ExportFile[];
 }
-export const FAMILIES: FamilyName[] = [
-  'primary', 'secondary', 'accent', 'neutral', 'success', 'warning', 'danger', 'info',
-];
-export const MODES: ModeKey[] = ['light', 'dark', 'light-high-contrast', 'dark-high-contrast'];

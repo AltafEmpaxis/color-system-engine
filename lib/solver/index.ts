@@ -44,18 +44,16 @@ import {
   parseColor,
   relativeLuminance,
 } from '../core/index.js';
-import type { CategoricalPalette, Gamut, Oklch } from '../core/index.js';
+import { FAMILIES, MODES } from '../core/index.js';
+import type {
+  CategoricalPalette, FamilyName, Gamut, ModeKey, Oklch, StepColor,
+} from '../core/index.js';
 export type { CategoricalPalette } from '../core/index.js';
-
-export type FamilyName =
-  | 'primary' | 'secondary' | 'accent' | 'neutral'
-  | 'success' | 'warning' | 'danger' | 'info';
+export { FAMILIES, MODES } from '../core/index.js';
+export type { FamilyName, ModeKey, StepColor } from '../core/index.js';
 
 export type Harmony =
   | 'analogous' | 'complementary' | 'split' | 'triadic' | 'tetradic' | 'mono';
-
-export type ModeKey =
-  | 'light' | 'dark' | 'light-high-contrast' | 'dark-high-contrast';
 
 export type NeutralTemperature = 'cool' | 'warm' | 'brand';
 
@@ -94,17 +92,6 @@ export interface ResolvedConfig {
   locks: SystemLocks;
 }
 
-export interface StepColor {
-  step: number;
-  role: string;
-  oklch: Oklch;
-  hex: string;
-  inSrgb: boolean;
-  inDisplayP3: boolean;
-  /** Rendered on-solid text color; present on steps 9 and 10 only. */
-  onHex?: string;
-}
-
 export interface Collision {
   brand: FamilyName;
   semantic: FamilyName;
@@ -131,15 +118,6 @@ export interface ColorSystem {
     categorical: { light: CategoricalPalette; dark: CategoricalPalette };
   };
 }
-
-export const FAMILIES: readonly FamilyName[] = [
-  'primary', 'secondary', 'accent', 'neutral',
-  'success', 'warning', 'danger', 'info',
-];
-
-export const MODES: readonly ModeKey[] = [
-  'light', 'dark', 'light-high-contrast', 'dark-high-contrast',
-];
 
 /**
  * Radix-style step jobs: 1-2 bg, 3-5 component, 6-8 border, 9-10 solid,
