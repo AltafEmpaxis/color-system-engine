@@ -2,6 +2,7 @@
 // neutral confidence badges, comparison table -> stacked cards on phone.
 import { useEffect, useState } from 'react';
 import { BIG_SYSTEMS, DECISION_STEPS, LAWS, STANDARDS, type Confidence } from './content';
+import { parseHash } from './deep-link';
 import { ChevronIcon } from './ui';
 
 function ConfidenceBadge({ confidence }: { confidence: Confidence }) {
@@ -21,11 +22,18 @@ const GROUPS = [
 ] as const;
 
 export function Understand() {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // Open the deep-linked group in the first render: opening it in an
+  // effect expanded the document after App's mount scroll, which had
+  // clamped to the closed layout's max scroll and landed mid-page.
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    const id = parseHash(window.location.hash).section;
+    return id && GROUPS.some((g) => g.id === id) ? { [id]: true } : {};
+  });
   useEffect(() => {
     const applyHash = () => {
-      const id = window.location.hash.slice(1);
-      if (GROUPS.some((g) => g.id === id)) {
+      const id = parseHash(window.location.hash).section;
+      if (id && GROUPS.some((g) => g.id === id)) {
         setOpen((prev) => ({ ...prev, [id]: true }));
       }
     };
@@ -36,8 +44,12 @@ export function Understand() {
   const groupProps = (id: string) => ({
     id,
     open: Boolean(open[id]),
-    onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) =>
-      setOpen((prev) => ({ ...prev, [id]: event.currentTarget.open })),
+    onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
+      // Capture now: React nulls currentTarget after dispatch, so reading
+      // it inside the deferred updater crashed on a null `.open`.
+      const isOpen = event.currentTarget.open;
+      setOpen((prev) => ({ ...prev, [id]: isOpen }));
+    },
   });
 
   return (

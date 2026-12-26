@@ -16,7 +16,10 @@ import {
   type SystemLocks,
 } from './engine';
 import { DEFAULT_CONFIG, MOOD_PRESETS } from './content';
+import { buildHash, parseHash } from './deep-link';
+import { pushStep, redoStep, undoStep } from './history';
 import { downloadPaletteImage } from './palette-image';
+import { parseSliderText } from './slider-input';
 import { PaletteGrid, ProductPreview } from './preview';
 import { Understand } from './understand';
 import { ChevronIcon, LockToggle, Segmented, StatusIcon, downloadFile, useCopy } from './ui';
@@ -63,9 +66,6 @@ function honestyCaption(adapter: { id: string; honesty: string }): { kind: strin
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia(query).matches : false);
@@ -93,6 +93,9 @@ function systemVars(system: ColorSystem | null, mode: ModeKey): CSSProperties {
     '--component-active': hex('neutral', 5), '--border-subtle': hex('neutral', 6),
     '--border': hex('neutral', 8), '--border-strong': hex('neutral', 9),
     '--text-low': hex('neutral', 11), '--text-high': hex('neutral', 12),
+    // Steps 2/6 feed only the studio's own surface tint (styles.css
+    // color-mix); exported tokens never see them.
+    '--primary-2': hex('primary', 2), '--primary-6': hex('primary', 6),
     '--primary-bg': hex('primary', 3), '--primary-bg-hover': hex('primary', 4),
     '--primary-border': hex('primary', 9), '--primary-solid': hex('primary', 9),
     '--primary-solid-hover': hex('primary', 10), '--primary-text': hex('primary', 11),
@@ -141,6 +144,10 @@ function SliderRow(props: {
   // the display fallback is chosen by the caller, this is the last guard).
   const value = Number.isFinite(props.value) ? props.value : props.min;
   const fill = ((value - props.min) / (props.max - props.min)) * 100;
+  // Draft text while typing: clearing the field shows empty and commits
+  // nothing (it used to commit 0); blur drops the draft and the field
+  // shows the real value again.
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <div className="slider-row">
       <div className="slider-label-row">
@@ -148,12 +155,15 @@ function SliderRow(props: {
         {props.trailing}
         <input type="number" aria-label={`${props.label} value`}
           min={props.min} max={props.max} step={props.step}
-          value={Number(value.toFixed(props.digits))}
+          value={draft ?? Number(value.toFixed(props.digits))}
           disabled={props.disabled}
           onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v)) props.onChange(clamp(v, props.min, props.max));
-          }} />
+            const text = e.target.value;
+            setDraft(text);
+            const v = parseSliderText(text, props.min, props.max);
+            if (v !== null) props.onChange(v);
+          }}
+          onBlur={() => setDraft(null)} />
       </div>
       <input id={props.id} type="range" min={props.min} max={props.max} step={props.step}
         value={value} disabled={props.disabled} aria-describedby={props.describedBy}
@@ -166,17 +176,20 @@ function SliderRow(props: {
 /**
  * Initial state: config from the share URL hash (`#cse1.…`, the reproduce
  * code) when present and valid; initial mode from the OS color-scheme
- * (and contrast) preference. A section/group hash (#understand-laws)
- * still opens that group via Understand, then the config hash takes over
- * the URL so the address bar always carries the shareable system.
+ * (and contrast) preference. A section/group target (`#understand-laws`
+ * or `#cse1.…@understand-laws`) is kept alongside the code — the mount
+ * effect scrolls to it, Understand opens the group, and the hash writer
+ * preserves the suffix instead of overwriting the deep link.
  */
-function readInitialState(): { config: SystemConfig; mode: ModeKey } {
+function readInitialState(): { config: SystemConfig; mode: ModeKey; section: string | null } {
   let config = DEFAULT_CONFIG;
-  if (typeof window !== 'undefined' && engineStatus.solver) {
-    const hash = window.location.hash.slice(1);
-    if (hash.startsWith('cse1.')) {
+  let section: string | null = null;
+  if (typeof window !== 'undefined') {
+    const parsed = parseHash(window.location.hash);
+    section = parsed.section;
+    if (parsed.code && engineStatus.solver) {
       try {
-        config = solver.decodeConfig(hash);
+        config = solver.decodeConfig(parsed.code);
       } catch {
         config = DEFAULT_CONFIG;
       }
@@ -190,7 +203,7 @@ function readInitialState(): { config: SystemConfig; mode: ModeKey } {
       ? (moreContrast ? 'dark-high-contrast' : 'dark')
       : (moreContrast ? 'light-high-contrast' : 'light');
   }
-  return { config, mode };
+  return { config, mode, section };
 }
 
 /** One background's categorical chart palette (D-138: charts must not lie;
@@ -291,8 +304,14 @@ export default function App() {
   }, []);
   const [past, setPast] = useState<SystemConfig[]>([]);
   const [future, setFuture] = useState<SystemConfig[]>([]);
+  // Refs mirror past/future so every transition is computed from plain
+  // values — never side effects inside a state updater (StrictMode
+  // double-invokes updaters; that was the undo/redo off-by-one).
+  const pastRef = useRef<SystemConfig[]>([]);
+  const futureRef = useRef<SystemConfig[]>([]);
   const pendingBase = useRef<SystemConfig | null>(null);
   const historyTimer = useRef<number | undefined>(undefined);
+  const crossfadeTimer = useRef<number | undefined>(undefined);
   const [mode, setModeState] = useState<ModeKey>(initialState.mode);
   const [crossfade, setCrossfade] = useState(false);
   const [seedText, setSeedText] = useState(initialState.config.seed);
@@ -323,19 +342,41 @@ export default function App() {
   // old 900 breakpoint); below 1100 the two-row header + mode menu stay.
   const isWideHeader = useMedia('(min-width: 1100px)');
 
+  // 200ms colour crossfade for mode switches and Randomize; reduced
+  // motion gets an instant change (no class, and CSS kills it too).
+  const triggerCrossfade = useCallback(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    window.clearTimeout(crossfadeTimer.current);
+    setCrossfade(true);
+    crossfadeTimer.current = window.setTimeout(() => setCrossfade(false), 200);
+  }, []);
+
   const setMode = useCallback((next: ModeKey) => {
     setModeState(next);
-    setCrossfade(true);
-    window.setTimeout(() => setCrossfade(false), 200);
+    triggerCrossfade();
+  }, [triggerCrossfade]);
+
+  const setHistory = useCallback((nextPast: SystemConfig[], nextFuture: SystemConfig[]) => {
+    pastRef.current = nextPast;
+    futureRef.current = nextFuture;
+    setPast(nextPast);
+    setFuture(nextFuture);
   }, []);
 
   const commit = useCallback((next: SystemConfig) => {
     window.clearTimeout(historyTimer.current);
+    // A live edit still inside its debounce window is a real step:
+    // flush its base first so undo walks commit -> live -> base.
+    const base = pendingBase.current;
     pendingBase.current = null;
-    setPast((entries) => [...entries.slice(-99), configRef.current]);
-    setFuture([]);
-    setConfig(next);
-  }, [setConfig]);
+    const flushed = base !== null && base !== configRef.current
+      ? pushStep(pastRef.current, base, configRef.current)
+      : null;
+    const step = pushStep(
+      flushed ? flushed.past : pastRef.current, configRef.current, next);
+    setHistory(step.past, step.future);
+    setConfig(step.present);
+  }, [setConfig, setHistory]);
 
   const commitLive = useCallback((next: SystemConfig) => {
     if (pendingBase.current === null) pendingBase.current = configRef.current;
@@ -345,44 +386,46 @@ export default function App() {
       if (pendingBase.current !== null) {
         const base = pendingBase.current;
         pendingBase.current = null;
-        setPast((entries) => [...entries.slice(-99), base]);
-        setFuture([]);
+        const step = pushStep(pastRef.current, base, configRef.current);
+        setHistory(step.past, step.future);
       }
     }, 600);
-  }, [setConfig]);
+  }, [setConfig, setHistory]);
 
   const undo = useCallback(() => {
     window.clearTimeout(historyTimer.current);
     if (pendingBase.current !== null) {
       const base = pendingBase.current;
       pendingBase.current = null;
-      setFuture((entries) => [configRef.current, ...entries]);
+      // The live edit invalidates any older redo branch.
+      setHistory(pastRef.current, [configRef.current]);
       setConfig(base);
       setSeedText(base.seed);
       return;
     }
-    setPast((entries) => {
-      const previous = entries[entries.length - 1];
-      if (!previous) return entries;
-      setFuture((f) => [configRef.current, ...f]);
-      setConfig(previous);
-      setSeedText(previous.seed);
-      return entries.slice(0, -1);
-    });
-  }, [setConfig]);
+    const step = undoStep(pastRef.current, configRef.current, futureRef.current);
+    if (!step) return;
+    setHistory(step.past, step.future);
+    setConfig(step.present);
+    setSeedText(step.present.seed);
+  }, [setConfig, setHistory]);
 
   const redo = useCallback(() => {
     window.clearTimeout(historyTimer.current);
-    pendingBase.current = null;
-    setFuture((entries) => {
-      const next = entries[0];
-      if (!next) return entries;
-      setPast((p) => [...p, configRef.current]);
-      setConfig(next);
-      setSeedText(next.seed);
-      return entries.slice(1);
-    });
-  }, [setConfig]);
+    if (pendingBase.current !== null) {
+      // Flush the live edit; it clears the redo branch it invalidated.
+      const base = pendingBase.current;
+      pendingBase.current = null;
+      const flushed = pushStep(pastRef.current, base, configRef.current);
+      setHistory(flushed.past, flushed.future);
+      return;
+    }
+    const step = redoStep(pastRef.current, configRef.current, futureRef.current);
+    if (!step) return;
+    setHistory(step.past, step.future);
+    setConfig(step.present);
+    setSeedText(step.present.seed);
+  }, [setConfig, setHistory]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -495,21 +538,57 @@ export default function App() {
   }, [config]);
 
   /* Share URL state: the config lives in the hash as its reproduce code,
-     replaced (never pushed) so slider edits do not spam history. */
+     replaced (never pushed) so slider edits do not spam history. A
+     section deep-link rides along as `@<section>` — writing the code
+     preserves it, and an unknown hash is left exactly as found. */
   useEffect(() => {
     if (!reproduceCode) return;
-    const hash = `#${reproduceCode}`;
+    const parsed = parseHash(window.location.hash);
+    if (parsed.unknown) return;
+    const hash = buildHash(reproduceCode, parsed.section);
     if (window.location.hash !== hash) {
       window.history.replaceState(null, '', hash);
     }
   }, [reproduceCode]);
 
+  const scrollToSection = useCallback((id: string, instant = false) => {
+    suppressHideUntil.current = Date.now() + 2500;
+    setHeaderHidden(false);
+    setActiveSection(id.startsWith('understand-') ? 'understand' : id);
+    document.getElementById(id)?.scrollIntoView({
+      behavior: instant ? 'instant' : 'smooth',
+    });
+  }, []);
+
+  /* Fresh load on a deep link: the browser cannot anchor-scroll to an
+     element React has not rendered yet, so scroll once after mount
+     (instant — a deep link lands, it does not travel). */
+  const initialSection = initialState.section;
+  useEffect(() => {
+    if (!initialSection) return;
+    // Two frames: first paint + any mount-effect layout must settle or
+    // the scroll clamps against a shorter document.
+    let inner = 0;
+    const frame = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => {
+        scrollToSection(initialSection, true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(inner);
+    };
+    // Mount only: later section changes arrive via nav/hashchange.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const onHashChange = () => {
-      const hash = window.location.hash.slice(1);
-      if (!hash.startsWith('cse1.') || !engineStatus.solver) return;
+      const parsed = parseHash(window.location.hash);
+      if (parsed.section) scrollToSection(parsed.section);
+      if (!parsed.code || !engineStatus.solver) return;
       try {
-        const decoded = solver.decodeConfig(hash);
+        const decoded = solver.decodeConfig(parsed.code);
         if (solver.encodeConfig(decoded) === solver.encodeConfig(configRef.current)) return;
         setSeedText(decoded.seed);
         setSeedError('');
@@ -520,16 +599,18 @@ export default function App() {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [commit]);
+  }, [commit, scrollToSection]);
 
-  /* In-page navigation scrolls without touching the hash, which now
-     carries the shareable config. */
-  const scrollToSection = useCallback((id: string) => {
-    suppressHideUntil.current = Date.now() + 2500;
-    setHeaderHidden(false);
-    setActiveSection(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
+  /* In-page navigation scrolls and updates only the `@<section>` suffix,
+     keeping the shareable config in the same hash. */
+  const navigateToSection = useCallback((id: string) => {
+    scrollToSection(id);
+    if (!reproduceCode) return;
+    const hash = buildHash(reproduceCode, id);
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, '', hash);
+    }
+  }, [reproduceCode, scrollToSection]);
 
   /* Preset mini-ramps from real buildSystem(preset) in current mode (§3.6). */
   const presetRamps = useMemo(() => MOOD_PRESETS.map((preset) => {
@@ -607,6 +688,7 @@ export default function App() {
     try {
       const code = `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
       const result = solver.randomConfig(code, locks, configRef.current);
+      triggerCrossfade();
       setSeedText(result.config.seed);
       setSeedError('');
       setCreateFeedback('Randomized. Locked settings kept; reproduce code is in Export.');
@@ -776,7 +858,7 @@ export default function App() {
       style={{ ...systemVars(built.system, mode), colorScheme: isDark ? 'dark' : 'light' } as CSSProperties}
     >
       <a className="skip-link" href="#create"
-        onClick={(e) => { e.preventDefault(); scrollToSection('create'); }}>Skip to Create</a>
+        onClick={(e) => { e.preventDefault(); navigateToSection('create'); }}>Skip to Create</a>
       <header
         className={`studio-header${headerHidden && !isWideHeader ? ' header-hidden' : ''}`}
         onFocus={() => { headerLock.current = true; setHeaderHidden(false); }}
@@ -807,7 +889,7 @@ export default function App() {
             {NAV.map((item) => (
               <a key={item.id} href={`#${item.id}`}
                 aria-current={activeSection === item.id ? 'true' : undefined}
-                onClick={(e) => { e.preventDefault(); scrollToSection(item.id); }}>
+                onClick={(e) => { e.preventDefault(); navigateToSection(item.id); }}>
                 {item.label}
               </a>
             ))}
@@ -1652,11 +1734,11 @@ export default function App() {
           </div>
           <div className="footer-actions">
             <a className="btn btn-secondary" href="#export"
-              onClick={(e) => { e.preventDefault(); scrollToSection('export'); }}>
+              onClick={(e) => { e.preventDefault(); navigateToSection('export'); }}>
               Share this system ↑
             </a>
             <a className="btn btn-ghost" href="#create"
-              onClick={(e) => { e.preventDefault(); scrollToSection('create'); }}>
+              onClick={(e) => { e.preventDefault(); navigateToSection('create'); }}>
               Back to top
             </a>
           </div>

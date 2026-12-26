@@ -12,6 +12,7 @@
   --component-hover: #e4e7ec; --component-active: #d8dde5;
   --border-subtle: #dde1e8; --border: #8a94a6; --border-strong: #6b7688;
   --text-low: #4a5568; --text-high: #171c26;
+  --primary-2: #eef3fe; --primary-6: #b9cdf7;
   --primary-bg: #e3ecfd; --primary-bg-hover: #d3e1fc; --primary-border: #9db9f2;
   --primary-solid: #2563eb; --primary-solid-hover: #1d4ed8;
   --primary-text: #1e40af; --on-primary: #ffffff; --on-primary-hover: #ffffff; --focus: #1e40af;
@@ -68,6 +69,18 @@
   font-size: 16px; line-height: 24px; font-weight: 400;
   -webkit-font-smoothing: antialiased;
 }
+/* Premium random tint (studio-only): card/well/hairline lean toward the
+   generated primary so a randomized system re-tints the whole chrome,
+   not just accents. Essential borders (--line-control/--line-strong)
+   are never tinted; HC resets tint to 0 below. Exported tokens are
+   untouched — this mixing exists only in this stylesheet. */
+@supports (color: color-mix(in oklab, red 50%, transparent)) {
+  .studio {
+    --surface-card: color-mix(in oklab, var(--bg-subtle) 82%, var(--primary-2) 18%);
+    --surface-well: color-mix(in oklab, var(--component) 85%, var(--primary-2) 15%);
+    --line-hairline: color-mix(in oklab, var(--border-subtle) 75%, var(--primary-6) 25%);
+  }
+}
 @supports (color: color-mix(in oklab, red 50%, transparent)) {
   .studio {
     --shadow-raised: 0 1px 2px color-mix(in oklab, var(--text-high) 6%, transparent),
@@ -76,8 +89,11 @@
       0 16px 40px -12px color-mix(in oklab, var(--text-high) 24%, transparent);
   }
 }
-/* HC + prefers-contrast: hairlines step up, focus 3px (spec §1.5/§1.8). */
+/* HC + prefers-contrast: hairlines step up, focus 3px (spec §1.5/§1.8).
+   HC tint is 0: card/well return to the untinted generated roles. */
 .studio[data-mode='light-hc'], .studio[data-mode='dark-hc'] {
+  --surface-card: var(--bg-subtle);
+  --surface-well: var(--component);
   --line-hairline: var(--border);
   --line-control: var(--border-strong);
   --focus-width: 3px;
@@ -131,7 +147,20 @@ button, input, select { font: inherit; }
 }
 .skip-link:focus-visible { top: 12px; }
 
-/* Mode crossfade (transient class, spec §1.7) */
+/* Error boundary fallback (root vars only: .studio may be gone). */
+.error-boundary {
+  min-height: 100svh; display: flex; flex-direction: column;
+  align-items: flex-start; justify-content: center; gap: 16px;
+  max-width: 68ch; margin: 0 auto; padding: 24px var(--gutter);
+  background: var(--bg); color: var(--text-high); font-family: var(--font);
+}
+.error-boundary h1 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+.error-boundary p { color: var(--text-low); text-wrap: pretty; }
+.error-boundary-detail { overflow-wrap: anywhere; }
+.error-boundary .btn-primary { background: var(--primary-solid); color: var(--on-primary); }
+
+/* Mode / randomize crossfade (transient class, spec §1.7): 200ms via
+   --dur-component; reduced-motion block below makes it instant. */
 .mode-crossfade, .mode-crossfade * {
   transition: background-color var(--dur-component) var(--ease-inplace),
     border-color var(--dur-component) var(--ease-inplace),
@@ -363,7 +392,7 @@ button:disabled:active { transform: none; }
 .field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .field-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 36px;
+  min-height: 44px;
 }
 .field-label { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-high); }
 .field-hint { font-size: 13px; line-height: 18px; color: var(--text-low); max-width: 68ch; text-wrap: pretty; }
@@ -389,18 +418,17 @@ input[type='number'] {
 input:disabled, select:disabled { background: var(--surface-card); color: var(--text-low); }
 select { width: 100%; font-size: 13px; line-height: 18px; font-weight: 500; }
 
-/* Lock / pin quiet pills (spec §3.5) */
+/* Lock / pin quiet pills (spec §3.5). Real 44px touch height — the old
+   36px pill + ::after hit-area measured 36 and overlapped neighbours. */
 .lock-toggle, .pin-toggle, .wrap-toggle {
   position: relative; display: inline-flex; align-items: center; gap: 4px;
-  min-height: 36px; padding: 4px 12px; border-radius: 999px;
+  min-height: 44px; min-width: 44px; justify-content: center;
+  padding: 8px 12px; border-radius: 999px;
   border: 1px solid transparent; background: var(--surface-card);
   color: var(--text-low); font-size: 13px; line-height: 18px; font-weight: 600;
   cursor: pointer; flex: none;
   transition: background-color var(--dur-state) var(--ease-inplace),
     color var(--dur-state) var(--ease-inplace), transform var(--dur-state) var(--ease-inplace);
-}
-.lock-toggle::after, .pin-toggle::after, .wrap-toggle::after {
-  content: ''; position: absolute; inset: -4px;
 }
 .lock-toggle:active, .pin-toggle:active, .wrap-toggle:active { transform: scale(0.98); }
 .lock-toggle[aria-pressed='true'], .pin-toggle[aria-pressed='true'],
