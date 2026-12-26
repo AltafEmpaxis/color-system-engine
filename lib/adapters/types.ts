@@ -2,24 +2,14 @@
 // ColorSystem is structurally assignable to this shape, so adapters do not
 // depend on solver internals beyond the published contract. Canonical
 // family/mode/step types live in core and are re-exported here.
-import type { FamilyName, ModeKey, Oklch, StepColor } from '../core/index.js';
-export type { FamilyName, ModeKey, Oklch, StepColor } from '../core/index.js';
+import type {
+  CategoricalColor, CategoricalPalette, FamilyName, ModeKey, Oklch, StepColor,
+} from '../core/index.js';
+export type {
+  CategoricalPalette, FamilyName, ModeKey, Oklch, StepColor,
+} from '../core/index.js';
+export type { CategoricalColor as ChartColor } from '../core/index.js';
 export { FAMILIES, MODES } from '../core/index.js';
-export interface ChartColor { index: number; oklch: Oklch; hex: string }
-/**
- * Categorical palette as the solver stores it in meta (separation only).
- * Adapters enrich it into CategoricalReport before exporting — see
- * shared.ts `categoricalReport`. Studio should surface `passes`.
- */
-export interface CategoricalPalette {
-  colors: ChartColor[];
-  mode: 'light' | 'dark';
-  separation: {
-    minDeltaE: number; minCvdDeltaE: number;
-    byCvd: Record<'protan' | 'deutan' | 'tritan', number>;
-    threshold: number; passes: boolean;
-  };
-}
 /**
  * Exact categorical API shape surfaced by adapters (dataviz.json,
  * color-system.json meta.categorical, CLI check/build, categoricalReport()).
@@ -28,7 +18,7 @@ export interface CategoricalPalette {
  * (two-tier floor, report §8). warnings is empty only when passes.
  */
 export interface CategoricalReport {
-  colors: ChartColor[];
+  colors: CategoricalColor[];
   mode: 'light' | 'dark';
   count: number;
   source: 'solver' | 'generated';
@@ -46,8 +36,11 @@ export interface CategoricalReport {
   passes: boolean;
   warnings: string[];
 }
+/** Seed-only config adapters read; not the solver ResolvedConfig. */
+export interface AdapterSystemConfig { seed: string }
+
 export interface ColorSystem {
-  config: { seed: string };
+  config: AdapterSystemConfig;
   modes: Record<ModeKey, Record<FamilyName, StepColor[]>>;
   meta: {
     categorical?: { light: CategoricalPalette; dark: CategoricalPalette };

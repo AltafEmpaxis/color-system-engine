@@ -36,10 +36,6 @@ export function hexToRgb01(value: string): [number, number, number] {
 }
 
 /** Alpha byte of an 8-digit hex, 1 for opaque hex. */
-export function hexAlpha(value: string): number {
-  const h = value.replace('#', '');
-  return h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
-}
 /** WCAG 2.2 relative luminance, for on-color / contrast picks. */
 export function luminance(value: string): number {
   const lin = hexToRgb01(value).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
