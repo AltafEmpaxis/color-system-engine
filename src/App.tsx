@@ -301,7 +301,7 @@ export default function App() {
   const [exportFeedback, setExportFeedback] = useState('');
   const [adapterId, setAdapterId] = useState<string>('');
   const [exportFilename, setExportFilename] = useState<string>('');
-  const [wrapLines, setWrapLines] = useState(false);
+  const [wrapLines, setWrapLines] = useState(true);
   const [trayFade, setTrayFade] = useState(false);
   const trayRef = useRef<HTMLPreElement | null>(null);
   const [activeSection, setActiveSection] = useState<string>('create');
@@ -752,7 +752,7 @@ export default function App() {
             : '',
         ].filter(Boolean).join(' and ')} to fix.` }
       : totalWarnings > 0
-        ? { kind: 'warning' as const, text: `Safe to ship — 0 fail, ${totalWarnings} warning${totalWarnings === 1 ? '' : 's'} to review.` }
+        ? { kind: 'warning' as const, text: `Safe to ship — 0 failing pairs, ${totalWarnings} warning${totalWarnings === 1 ? '' : 's'} to review (${pairCounts.warn} pair, ${diagnosticWarnings} diagnostic, ${chartWarnings} chart).` }
         : { kind: 'success' as const, text: 'Safe to ship — every declared pair passes, chart palette included.' }
     : null;
 
@@ -1042,7 +1042,7 @@ export default function App() {
                     <SliderRow id="oklch-c" label="Chroma (C)" min={0} max={0.4} step={0.001}
                       digits={3} value={seedOklch.c} onChange={(c) => setSeedFromOklch({ c })} />
                     <p className="field-hint">Muted ↔ Colorful</p>
-                    <SliderRow id="oklch-h" label="Hue (H)" min={0} max={360} step={0.5}
+                    <SliderRow id="oklch-h" label="Hue (H)" min={0} max={360} step={0.1}
                       digits={1} value={hueDisplay}
                       describedBy={huePowerless ? 'oklch-h-hint' : undefined}
                       onChange={(h) => setSeedFromOklch({ h })} />
