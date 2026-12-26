@@ -84,3 +84,33 @@ export interface LinearDisplayP3 {
 }
 
 export type Gamut = 'srgb' | 'display-p3';
+
+/** The eight solved color families, in canonical order. */
+export type FamilyName =
+  | 'primary' | 'secondary' | 'accent' | 'neutral'
+  | 'success' | 'warning' | 'danger' | 'info';
+
+/** The four solved modes, in canonical order. */
+export type ModeKey =
+  | 'light' | 'dark' | 'light-high-contrast' | 'dark-high-contrast';
+
+/** One solved step of a family ramp. */
+export interface StepColor {
+  step: number;
+  role: string;
+  oklch: Oklch;
+  hex: string;
+  inSrgb: boolean;
+  inDisplayP3: boolean;
+  /** Rendered on-solid text color; present on steps 9 and 10 only. */
+  onHex?: string;
+}
+
+export const FAMILIES: readonly FamilyName[] = [
+  'primary', 'secondary', 'accent', 'neutral',
+  'success', 'warning', 'danger', 'info',
+];
+
+export const MODES: readonly ModeKey[] = [
+  'light', 'dark', 'light-high-contrast', 'dark-high-contrast',
+];

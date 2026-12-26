@@ -5,16 +5,20 @@
  */
 export type {
   DisplayP3,
+  FamilyName,
   Gamut,
   Lab,
   Lch,
   LinearDisplayP3,
   LinearRgb,
+  ModeKey,
   Oklab,
   Oklch,
   Rgb,
+  StepColor,
   Xyz,
 } from './types.js';
+export { FAMILIES, MODES } from './types.js';
 
 export {
   LCH_POWERLESS_C,
