@@ -24,6 +24,23 @@ import type { ColorSystem, FamilyName, ModeKey } from './engine';
 export const PALETTE_IMAGE_WIDTH = 2400;
 export const PALETTE_IMAGE_HEIGHT = 1600;
 
+/**
+ * The one main colour: primary step 9, role solid, mapped label 800.
+ * It is named in words (MAIN), never by colour alone, so the PNG
+ * stays readable in greyscale and for colour-blind readers.
+ */
+export const MAIN_FAMILY = 'primary';
+export const MAIN_STEP = 9;
+export const MAIN_BADGE = {
+  width: 84,
+  height: 36,
+  fontSize: 24,
+  fontWeight: 700,
+  borderWidth: 6,
+  /** Gap from the main cell's right edge. */
+  rightGap: 16,
+} as const;
+
 /** Material-style label for steps 1..12 (mapping only, see header). */
 export const STEP_LABEL_MAPPING: readonly number[] = [
   50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950, 1000,
@@ -46,6 +63,8 @@ export interface PaletteImageCell {
   contrastText: string;
   /** True when the solved colour is outside sRGB (hex is gamut-mapped). */
   outsideSrgb: boolean;
+  /** True only for primary-9, the one main colour. */
+  isMain: boolean;
   x: number;
   y: number;
   width: number;
@@ -66,6 +85,28 @@ export interface PaletteImageModel {
   families: readonly FamilyName[];
   cells: PaletteImageCell[];
   filename: string;
+  /** Header line 1: seed, main colour name + hex, mode, health. */
+  seedLine: string;
+  /** Header line 2: the 50 / 800 MAIN / 1000 legend. */
+  legendLine: string;
+  /**
+   * MAIN badge geometry + colours. Light modes: black badge, white
+   * text, white border. Dark modes: white badge, black text, black
+   * border. The same border colour outlines the main cell at 6px
+   * (inverted), so the cell is findable even at thumbnail size.
+   */
+  mainBadge: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    fontSize: number;
+    borderWidth: number;
+    backgroundHex: '#000000' | '#FFFFFF';
+    textHex: '#000000' | '#FFFFFF';
+    borderHex: '#000000' | '#FFFFFF';
+    cellBorderHex: '#000000' | '#FFFFFF';
+  };
 }
 
 // Exact geometry: margin 64, grid 2272 wide = 8*277 + 7*8 gaps,
@@ -121,6 +162,7 @@ export function buildPaletteImageModel(
         contrast,
         contrastText: formatContrast(contrast),
         outsideSrgb: !color.inSrgb,
+        isMain: family === MAIN_FAMILY && step === MAIN_STEP,
         x: MARGIN + column * (CELL_W + GAP_X),
         y: GRID_TOP + (step - 1) * (CELL_H + GAP_Y),
         width: CELL_W,
@@ -130,6 +172,12 @@ export function buildPaletteImageModel(
   });
   const neutral = (step: number, fallback: string): string =>
     stepAt(system, mode, 'neutral', step)?.hex.toUpperCase() ?? fallback;
+  const main = cells.find((c) => c.isMain);
+  if (!main) throw new Error('palette image: main colour primary-9 missing');
+  const dark = mode.startsWith('dark');
+  const healthText = health
+    ? `Health ${health.pass} pass / ${health.warn} warn / ${health.fail} fail (${health.pairs} declared pairs)`
+    : 'Health not validated';
   return {
     width: PALETTE_IMAGE_WIDTH,
     height: PALETTE_IMAGE_HEIGHT,
@@ -143,6 +191,27 @@ export function buildPaletteImageModel(
     families: FAMILIES,
     cells,
     filename: paletteImageFilename(system.config.seed, mode),
+    seedLine:
+      `Seed ${system.config.seed}  ·  Main colour ${main.name} ≈${main.mappedLabel} ${main.hex} (${main.role})` +
+      `  ·  Mode ${MODE_LABELS[mode]}  ·  ${healthText}`,
+    legendLine:
+      'Legend: ≈50 is step 1 (lightest)  ·  ≈800 MAIN is primary-9, the main colour (solid)' +
+      '  ·  ≈1000 is step 12 (darkest). Real token is family-step; ≈50–1000 is a Material-style label mapping only.',
+    mainBadge: {
+      x: main.x + main.width - MAIN_BADGE.rightGap - MAIN_BADGE.width,
+      // Bottom-right, 12px above the cell bottom (93 - 12 - 36 = 45).
+      // Centred vertically it covered the "≈800" name text, whose
+      // baseline is at +34; at +45 the badge clears the name line.
+      y: main.y + 45,
+      width: MAIN_BADGE.width,
+      height: MAIN_BADGE.height,
+      fontSize: MAIN_BADGE.fontSize,
+      borderWidth: MAIN_BADGE.borderWidth,
+      backgroundHex: dark ? '#FFFFFF' : '#000000',
+      textHex: dark ? '#000000' : '#FFFFFF',
+      borderHex: dark ? '#000000' : '#FFFFFF',
+      cellBorderHex: dark ? '#FFFFFF' : '#000000',
+    },
   };
 }
 
@@ -181,21 +250,18 @@ export function drawPaletteImage(
   ctx.fillRect(0, 0, model.width, model.height);
   ctx.textBaseline = 'alphabetic';
 
-  // Header: title, then seed / mode / health on one meta line.
+  // Header: title, then seed + main colour / mode / health, then the
+  // 50 / 800 MAIN / 1000 legend. Both lines come from the model so
+  // the printed words are exactly the tested words.
   ctx.fillStyle = model.titleHex;
   fitText(ctx, 'Color System Engine — Palette', MARGIN, 118, 1600, 700, 56, SANS);
-  const health = model.health
-    ? `Health ${model.health.pass} pass / ${model.health.warn} warn / ${model.health.fail} fail (${model.health.pairs} declared pairs)`
-    : 'Health not validated';
   ctx.fillStyle = model.mutedHex;
   fitText(
-    ctx,
-    `Seed ${model.seed}  ·  Mode ${model.modeLabel}  ·  ${health}`,
+    ctx, model.seedLine,
     MARGIN, 172, model.width - MARGIN * 2, 400, 30, SANS,
   );
   fitText(
-    ctx,
-    '8 families × 12 steps. Real token is family-step; ≈50–1000 is a Material-style label mapping only.',
+    ctx, model.legendLine,
     MARGIN, 216, model.width - MARGIN * 2, 400, 26, SANS,
   );
 
@@ -222,8 +288,43 @@ export function drawPaletteImage(
     fitText(
       ctx,
       `WCAG ${cell.contrastText}:1 · ${cell.role}${cell.outsideSrgb ? ' · P3→sRGB' : ''}`,
-      cell.x + 16, cell.y + 84, inner, 400, 19, SANS,
+      // Main cell: keep this line clear of the badge (badge left edge
+      // is cell +177, so the text column ends at +161).
+      cell.x + 16, cell.y + 84, cell.isMain ? 145 : inner, 400, 19, SANS,
     );
+    if (cell.isMain) {
+      const badge = model.mainBadge;
+      // 6px cell border, fully inside the cell (path inset by half
+      // the line width), so no neighbour cell is covered.
+      ctx.strokeStyle = badge.cellBorderHex;
+      ctx.lineWidth = badge.borderWidth;
+      ctx.beginPath();
+      ctx.roundRect(
+        cell.x + badge.borderWidth / 2, cell.y + badge.borderWidth / 2,
+        cell.width - badge.borderWidth, cell.height - badge.borderWidth, 9,
+      );
+      ctx.stroke();
+      // MAIN badge 84x36, font 24 bold, 6px border. The word is the
+      // identity; black/white is only the carrier.
+      ctx.fillStyle = badge.backgroundHex;
+      ctx.beginPath();
+      ctx.roundRect(badge.x, badge.y, badge.width, badge.height, 8);
+      ctx.fill();
+      ctx.strokeStyle = badge.borderHex;
+      ctx.lineWidth = badge.borderWidth;
+      ctx.beginPath();
+      ctx.roundRect(
+        badge.x + badge.borderWidth / 2, badge.y + badge.borderWidth / 2,
+        badge.width - badge.borderWidth, badge.height - badge.borderWidth, 6,
+      );
+      ctx.stroke();
+      ctx.fillStyle = badge.textHex;
+      ctx.font = `${MAIN_BADGE.fontWeight} ${badge.fontSize}px ${SANS}`;
+      ctx.textAlign = 'center';
+      // Baseline: centre 18 + cap-height/2 (~8.6 at 24px) = +27.
+      ctx.fillText('MAIN', badge.x + badge.width / 2, badge.y + 27);
+      ctx.textAlign = 'left';
+    }
   }
 
   // Footer: encoding honesty, in the image itself.

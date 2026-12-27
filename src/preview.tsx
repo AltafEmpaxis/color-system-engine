@@ -224,20 +224,26 @@ function FamilyStrip(props: {
               {row.map((step) => {
                 const pinned = `${family}-${step.step}` in props.pins;
                 const outside = outsideTarget(step, props.gamut);
+                // The one main colour: primary step 9, role solid.
+                // The MAIN word is the identity, never colour alone.
+                const isMain = family === 'primary' && step.step === 9;
                 return (
                   <button
                     key={step.step}
                     type="button"
                     ref={(el) => { segmentRefs.current[step.step - 1] = el; }}
                     tabIndex={selected.step === step.step ? 0 : -1}
-                    className={`ramp-segment ramp-segment-${step.step}`}
+                    className={`ramp-segment ramp-segment-${step.step}${isMain ? ' ramp-segment-main' : ''}`}
                     style={{ backgroundColor: step.hex }}
                     aria-current={selected.step === step.step ? 'true' : undefined}
-                    aria-label={`${FAMILY_JOBS[family].name} step ${step.step}, ${step.role}, ${step.hex}${outside ? `, outside ${props.gamut === 'srgb' ? 'sRGB' : 'Display P3'} target` : ''}. Activate to copy hex.`}
+                    aria-label={`${FAMILY_JOBS[family].name} step ${step.step}, ${step.role}, ${step.hex}${isMain ? ', main colour' : ''}${outside ? `, outside ${props.gamut === 'srgb' ? 'sRGB' : 'Display P3'} target` : ''}. Activate to copy hex.`}
                     onFocus={() => setSelectedStep(step.step)}
                     onKeyDown={(event) => onSegmentKeyDown(event, step)}
                     onClick={() => copyStep(step)}
                   >
+                    {isMain && (
+                      <span className="main-badge" aria-hidden="true">MAIN</span>
+                    )}
                     {pinned && <span className="pin-dot" aria-hidden="true" />}
                     {outside && <span className="gamut-marker" aria-hidden="true" />}
                   </button>
@@ -257,7 +263,12 @@ function FamilyStrip(props: {
       <div className="inspector">
         <span className="inspector-chip" style={{ backgroundColor: selected.hex }} aria-hidden="true" />
         <div className="inspector-name">
-          <p className="inspector-title">Step {selected.step} · {selected.role}</p>
+          <p className="inspector-title">
+            Step {selected.step} · {selected.role}
+            {family === 'primary' && selected.step === 9
+              ? ' · MAIN — main colour (≈800)'
+              : ''}
+          </p>
           <p className="inspector-job">{FAMILY_JOBS[family].name} — {FAMILY_JOBS[family].job}</p>
         </div>
         <div className="inspector-values">

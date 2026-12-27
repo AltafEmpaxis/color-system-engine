@@ -917,6 +917,22 @@ tbody th { font-weight: 600; }
   box-shadow: inset 0 0 0 3px var(--surface-page),
     inset 0 0 0 6px var(--text-high);
 }
+/* MAIN badge: primary step 9 only, exact 44x20. Light modes: black
+   badge, white text. Dark modes: white badge, black text. The word
+   MAIN is the identity; colour is only the carrier. Centred with
+   inset + margin auto so no transform can drift it off the segment. */
+.main-badge {
+  position: absolute; inset: 0; margin: auto;
+  width: 44px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; border: 1px solid #ffffff;
+  background: #000000; color: #ffffff;
+  font-size: 11px; line-height: 20px; font-weight: 700;
+  letter-spacing: 0.04em; pointer-events: none;
+}
+.studio[data-mode^='dark'] .main-badge {
+  background: #ffffff; color: #000000; border-color: #000000;
+}
 .pin-dot {
   position: absolute; top: 6px; left: 6px; width: 6px; height: 6px;
   border-radius: 999px; background: var(--surface-page);
@@ -1472,5 +1488,11 @@ tbody th { font-weight: 600; }
   }
   .pin-dot { background: ButtonText; box-shadow: 0 0 0 1px ButtonFace; }
   .gamut-marker { background: Highlight; }
+  /* Forced colours: the MAIN word stays the identity. System pair
+     ButtonText/ButtonFace keeps the word readable in every theme. */
+  .main-badge {
+    background: ButtonText; color: ButtonFace;
+    border: 1px solid ButtonFace; forced-color-adjust: none;
+  }
   .segmented-thumb { border: 1px solid ButtonText; }
 }

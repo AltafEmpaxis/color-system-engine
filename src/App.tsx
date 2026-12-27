@@ -1306,7 +1306,8 @@ export default function App() {
                 {[6, 7, 8].map((step) =>
                   `${step} ${stepAt(built.system!, mode, 'primary', step)?.role ?? 'border'}`,
                 ).join(' · ')}{' '}
-                · 9–10 solids · 11–12 text. Only step 8 identifies a boundary
+                · 9–10 solids · 11–12 text. MAIN marks the main colour:
+                primary step 9 (≈800, solid). Only step 8 identifies a boundary
                 or focus ring; steps 6–7 are decorative. Tap a step to copy
                 its hex; pin keeps that exact colour through every future change.
               </p>

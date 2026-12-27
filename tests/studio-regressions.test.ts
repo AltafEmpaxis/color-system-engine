@@ -137,4 +137,29 @@ describe('source contracts', () => {
     expect(app).toContain("'--primary-2': hex('primary', 2)");
     expect(app).toContain("'--primary-6': hex('primary', 6)");
   });
+
+  it('MAIN badge: primary step 9 only, 44x20, aria says main colour', () => {
+    const preview = read('src/preview.tsx');
+    expect(preview).toContain(
+      "const isMain = family === 'primary' && step.step === 9;");
+    expect(preview).toContain(
+      '<span className="main-badge" aria-hidden="true">MAIN</span>');
+    expect(preview).toContain("${isMain ? ', main colour' : ''}");
+    expect(preview).toContain('MAIN — main colour (≈800)');
+    const app = read('src/App.tsx');
+    expect(app).toContain('MAIN marks the main colour:');
+    expect(app).toContain('primary step 9 (≈800, solid)');
+    const css = read('src/styles.css');
+    const badge = css.match(/\.main-badge \{[^}]+\}/)?.[0] ?? '';
+    expect(badge).toContain('width: 44px; height: 20px;');
+    // Light: black badge, white text. Dark: white badge, black text.
+    expect(badge).toContain('background: #000000; color: #ffffff;');
+    const darkBadge = css.match(
+      /\.studio\[data-mode\^='dark'\] \.main-badge \{[^}]+\}/)?.[0] ?? '';
+    expect(darkBadge).toContain('background: #ffffff; color: #000000;');
+    // Forced colours: the MAIN word keeps a system colour pair.
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    const forcedBadge = forced.match(/\.main-badge \{[^}]+\}/)?.[0] ?? '';
+    expect(forcedBadge).toContain('background: ButtonText; color: ButtonFace;');
+  });
 });
