@@ -6,6 +6,7 @@
 // Exit codes: 0 gates pass (warnings allowed unless --fail-on-warn),
 // 1 gate fail, 2 usage/IO error. build writes nothing when gates fail
 // unless --force is given (exit code still reports the failure).
+import { realpathSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -205,7 +206,12 @@ export async function run(
   }
 }
 
-const invokedAs = process.argv[1] ? pathToFileURL(process.argv[1]).href : '';
+// Resolve symlinks: npm installs the `cse` bin as a symlink, so argv[1]
+// is node_modules/.bin/cse, not this file's real path.
+let invokedAs = '';
+try {
+  invokedAs = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : '';
+} catch { invokedAs = ''; }
 if (import.meta.url === invokedAs) {
   process.exitCode = await run(process.argv.slice(2));
 }

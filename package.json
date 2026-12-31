@@ -3,8 +3,37 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Seed(s) + constraints -> solved color system -> verified token graph -> adapters. Working title.",
+  "description": "Seed(s) + constraints -> solved OKLCH color system -> verified token graph -> CSS, Tailwind, MUI and DTCG adapters. Zero runtime dependencies.",
   "license": "Apache-2.0",
+  "author": "Md Altaf Raja",
+  "keywords": [
+    "color",
+    "oklch",
+    "color-system",
+    "design-tokens",
+    "dtcg",
+    "contrast",
+    "wcag",
+    "palette",
+    "mui",
+    "tailwind",
+    "css-variables"
+  ],
+  "homepage": "https://color-system-engine.vercel.app",
+  "bugs": {
+    "url": "https://github.com/AltafEmpaxis/color-system-engine/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AltafEmpaxis/color-system-engine.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -34,7 +63,10 @@
     "cse": "dist/cli/main.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "sideEffects": false,
   "scripts": {
@@ -46,7 +78,8 @@
     "test": "vitest run",
     "lint": "npm run typecheck && node scripts/lint-gate.mjs",
     "cli": "node dist/cli/main.js",
-    "prepack": "npm run build:lib"
+    "prepack": "npm run build:lib",
+    "prepublishOnly": "npm run lint && npm test && npm run build:lib"
   },
   "dependencies": {},
   "devDependencies": {

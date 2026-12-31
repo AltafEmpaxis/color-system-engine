@@ -4,12 +4,18 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/)
 (see `CONTRIBUTING.md` for what counts as breaking, including token
-renames). "Color System Engine" is a working title; nothing is
-published yet.
+renames). Version 0.1.0 is ready but not published yet; `private: true`
+in `package.json` is the publish gate.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - Ready, not published
 
 ### Added
+
+- npm publish preparation: package metadata (author, keywords, homepage,
+  bugs, repository, engines, publishConfig), `prepublishOnly` gate
+  (lint + test + build:lib), explicit `files` allowlist, pack dry-run and
+  packed-tarball smoke test. Publishing itself still needs founder
+  approval and the one-line `private: true` flip.
 
 - Multi-seed brand colors: studio Add More up to the recommended
   maximum of 3 brand seeds (primary = main action, secondary =
@@ -140,7 +146,7 @@ Research-report top-10 fixes landed; docs synced in the same round
 - Heuristic numbers (ladder/bell/bands, CVD 0.07 floor) are labelled
   heuristic and property-tested, not primary-source laws.
 
-### Premium round (unreleased, on top of 0.1.0)
+### Premium round (included in 0.1.0, ready, not published)
 
 - Strict config validation everywhere (`validateSystemConfig`): unknown
   keys, NaN/non-finite energy, bogus harmony/gamut/temperature are clear
@@ -174,8 +180,9 @@ Research-report top-10 fixes landed; docs synced in the same round
 
 ### Known limits (0.1.0)
 
-- Working title is a placeholder; name availability not checked,
-  package `private: true`, nothing published or deployed.
+- npm name checked 2026-12-31 (not in the registry at check time, not
+  claimed; trademark/domain not checked); package `private: true` is
+  the publish gate, nothing published to npm yet.
 - Contrast guarantee covers declared pairs only; pins can break
   contracts by design and are reported, never overridden.
 - Syntax/gradient/scrim packs are Phase 4+, not in this release (data-viz categorical shipped in the premium round).

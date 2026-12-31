@@ -7,7 +7,9 @@
  * instruction rather than skipping silently.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -480,6 +482,21 @@ describe('CLI dist exit codes', () => {
     const { status, stdout } = runCli(['check', '--seed', '#3366FF']);
     expect(status).toBe(0);
     expect(stdout).toContain('0 fail');
+  });
+
+  it('runs through a bin symlink like npm installs (cse)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cse-bin-'));
+    try {
+      const link = join(dir, 'cse');
+      symlinkSync(CLI_DIST, link);
+      const result = spawnSync(process.execPath, [link, 'check', '--seed', '#3366FF'], {
+        cwd: ROOT, encoding: 'utf8', timeout: 60_000,
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('0 fail');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('check with a bad seed exits 2 (usage/IO error)', () => {

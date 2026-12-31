@@ -59,11 +59,19 @@ describe('single-package structure boundary', () => {
     expect(violations).toEqual([]);
   });
 
-  it('package.json stays one zero-dependency package shipping dist only', () => {
+  it('package.json stays one zero-dependency package shipping dist + docs only', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
     expect(pkg.workspaces).toBeUndefined();
     expect(pkg.dependencies).toEqual({});
-    expect(pkg.files).toEqual(['dist']);
+    expect(pkg.files).toEqual(['dist', 'README.md', 'CHANGELOG.md', 'LICENSE']);
+    // Publish gate: stays private until founder-approved publish.
+    expect(pkg.private).toBe(true);
+    expect(pkg.publishConfig).toEqual(
+      { access: 'public', registry: 'https://registry.npmjs.org/' });
+    expect(pkg.scripts.prepublishOnly).toContain('npm test');
+    expect(pkg.repository.url)
+      .toBe('git+https://github.com/AltafEmpaxis/color-system-engine.git');
+    expect(pkg.engines.node).toBe('>=20');
     expect(pkg.sideEffects).toBe(false);
     expect(pkg.bin).toEqual({ cse: 'dist/cli/main.js' });
     expect(Object.keys(pkg.exports).sort()).toEqual(

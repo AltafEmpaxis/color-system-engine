@@ -1,9 +1,12 @@
 # Color System Engine (working title)
 
-> **Status: 0.1.0, unreleased, local development.** "Color System Engine"
-> is a working title; the name has not been checked for npm/GitHub/domain/trademark availability or
-> claimed. Nothing here is published. See `BLUEPRINT.md` for the full
-> proposal and the decisions still open.
+> **Status: 0.1.0, ready, not published.** The package is prepared for
+> npm, but `private: true` stays as the publish gate until the founder
+> approves publishing; removing that one line is the flip. The npm name
+> `color-system-engine` was checked on 2026-12-31 and was not in the npm
+> registry at check time (not claimed; trademark/domain not checked).
+> Studio: https://color-system-engine.vercel.app ·
+> Source: https://github.com/AltafEmpaxis/color-system-engine
 
 **Seed(s) + constraints → solved color system → verified token graph →
 adapters for every major platform/library → studio UI on the same engine.**
@@ -231,9 +234,12 @@ generation, and we do not claim otherwise.
   by up to a full JND. Documented in `lib/core/convert.ts`.
 - **Harmony/mood language is heuristic**, labeled as such; the measured
   parts (contrast, gamut, deltaEOK, monotonicity) are the guarantees.
-- **Name is a placeholder** (working title) until availability checks
-  and a founder decision. The package is `private: true`; nothing is
-  published to npm.
+- **Name checked on npm only** (2026-12-31: not in the registry at check
+  time; not claimed, trademark/domain not checked). The package stays
+  `private: true` as the publish gate; nothing is published to npm yet.
+  After a founder-approved publish, install with
+  `npm install color-system-engine` (Node.js >= 20; developed/tested on
+  Node 24).
 - Golden vectors are computed from the spec matrices and cross-checked
   against published conversions; literal spec-example vectors still need
   transcribing from the CSS Color 4 text before anyone claims "spec
